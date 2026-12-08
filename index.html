@@ -254,6 +254,75 @@
       stroke: #475569;
     }
 
+    /* Barra de controles simétrica (Escritorio vs Móvil) */
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .controls-bar .seg-level,
+    .controls-bar .seg-mode {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .controls-bar .zone-select {
+      min-width: 155px;
+    }
+
+    .controls-bar .stats-group {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-left: auto;
+    }
+
+    @media (max-width: 768px) {
+      .controls-bar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .controls-bar .seg-level {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        width: 100%;
+      }
+
+      .controls-bar .seg-mode {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        width: 100%;
+      }
+
+      .controls-bar .seg-level button,
+      .controls-bar .seg-mode button {
+        width: 100%;
+        text-align: center;
+        justify-content: center;
+      }
+
+      .controls-bar .zone-select {
+        grid-column: 1;
+        width: 100%;
+        min-width: 0;
+      }
+
+      .controls-bar .stats-group {
+        grid-column: 2;
+        width: 100%;
+        margin-left: 0;
+        justify-content: flex-end;
+      }
+    }
+
     /* Ficha arrastrable (Puzzle) */
     .puzzle-chip {
       touch-action: none;
@@ -279,35 +348,37 @@
 
   <!-- BARRA SUPERIOR MINIMALISTA CON LAS 2 GRANDES PESTAÑAS -->
   <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex-shrink-0 z-30">
-    <div class="max-w-7xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
-      <!-- Título corto -->
-      <div class="flex items-center gap-2">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-red-500 via-amber-400 to-red-600 flex items-center justify-center font-display font-bold text-sm text-white shadow-sm">
+    <div class="max-w-7xl mx-auto px-2.5 sm:px-5 h-14 flex items-center justify-between gap-1.5 sm:gap-2">
+      <!-- Título corto en una sola línea -->
+      <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-br from-red-500 via-amber-400 to-red-600 flex items-center justify-center font-display font-bold text-xs sm:text-sm text-white shadow-sm flex-shrink-0">
           6º
         </div>
-        <span class="font-display font-bold text-base sm:text-lg tracking-tight text-slate-800 dark:text-white">
+        <span class="font-display font-bold text-[13px] sm:text-lg tracking-tight text-slate-800 dark:text-white whitespace-nowrap truncate">
           Geografía 6º para Enani
         </span>
       </div>
 
       <!-- Selector de 2 Pestañas Principales -->
-      <nav class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-        <button id="tab-btn-play" data-tab="play" class="main-tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm flex items-center gap-1.5">
+      <nav class="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 sm:p-1 rounded-xl flex-shrink-0">
+        <button id="tab-btn-play" data-tab="play" class="main-tab-btn px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
           <span>🎮</span>
-          <span>Jugar</span>
+          <span class="hidden sm:inline">Jugar</span>
+          <span class="sm:hidden">Jugar</span>
         </button>
-        <button id="tab-btn-study" data-tab="study" class="main-tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 dark:text-slate-300 hover:text-slate-900 flex items-center gap-1.5">
+        <button id="tab-btn-study" data-tab="study" class="main-tab-btn px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 dark:text-slate-300 hover:text-slate-900 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
           <span>📖</span>
-          <span>Ficha</span>
+          <span class="hidden sm:inline">Ficha</span>
+          <span class="sm:hidden">Ficha</span>
         </button>
       </nav>
 
       <!-- Botones discretos: Sonido y Tema -->
-      <div class="flex items-center gap-1.5">
-        <button id="btn-sound" title="Activar / Silenciar sonido" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-sm transition" aria-label="Sonido">
+      <div class="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
+        <button id="btn-sound" title="Activar / Silenciar sonido" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-sm transition" aria-label="Sonido">
           <span id="icon-sound">🔊</span>
         </button>
-        <button id="btn-theme" title="Modo claro / oscuro" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-sm transition" aria-label="Tema">
+        <button id="btn-theme" title="Modo claro / oscuro" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-sm transition" aria-label="Tema">
           <span id="icon-theme">🌙</span>
         </button>
       </div>
@@ -322,53 +393,51 @@
        ======================================================================== -->
   <main id="view-play" class="flex-1 flex flex-col max-w-7xl w-full mx-auto px-2 sm:px-5 py-2 gap-2 overflow-hidden">
 
-    <!-- Barra de control compacta en 1 sola línea -->
-    <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 py-1.5 shadow-sm border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
-      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-        <!-- Comunidades / Provincias -->
-        <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
-          <button data-level="ccaa" class="play-level-btn px-2.5 py-1 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition">
-            Comunidades
-          </button>
-          <button data-level="prov" class="play-level-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">
-            Provincias
-          </button>
-        </div>
-
-        <!-- Modo de Juego -->
-        <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
-          <button data-mode="locate" class="play-mode-btn px-2.5 py-1 rounded-md text-xs font-bold bg-blue-600 text-white shadow-sm transition">
-            Encuentra
-          </button>
-          <button data-mode="puzzle" class="play-mode-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">
-            Puzzle
-          </button>
-          <button data-mode="trivial" class="play-mode-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">
-            Trivial
-          </button>
-        </div>
-
-        <!-- Desplegable compacto de Zona -->
-        <select id="play-zone-select" aria-label="Seleccionar zona" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 focus:outline-none cursor-pointer">
-          <option value="all">Zona: Todas</option>
-          <option value="norte">Zona: Norte</option>
-          <option value="centro">Zona: Centro / Meseta</option>
-          <option value="este">Zona: Este / Levante</option>
-          <option value="sur">Zona: Sur y Ceuta/Melilla</option>
-          <option value="islas">Zona: Archipiélagos</option>
-          <option id="opt-uniprov" value="uniprov">Zona: Uniprovinciales</option>
-        </select>
+    <!-- Barra de control totalmente alineada en escritorio y móvil -->
+    <div class="controls-bar bg-white dark:bg-slate-900 rounded-xl px-2.5 py-2 shadow-sm border border-slate-200/80 dark:border-slate-800 flex-shrink-0">
+      <!-- Comunidades / Provincias -->
+      <div class="seg-level rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+        <button data-level="ccaa" class="play-level-btn px-2.5 py-1.5 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition">
+          Comunidades
+        </button>
+        <button data-level="prov" class="play-level-btn px-2.5 py-1.5 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">
+          Provincias
+        </button>
       </div>
 
+      <!-- Modo de Juego -->
+      <div class="seg-mode rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+        <button data-mode="locate" class="play-mode-btn px-2.5 py-1.5 rounded-md text-xs font-bold bg-blue-600 text-white shadow-sm transition">
+          Encuentra
+        </button>
+        <button data-mode="puzzle" class="play-mode-btn px-2.5 py-1.5 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">
+          Puzzle
+        </button>
+        <button data-mode="trivial" class="play-mode-btn px-2.5 py-1.5 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">
+          Trivial
+        </button>
+      </div>
+
+      <!-- Desplegable compacto de Zona -->
+      <select id="play-zone-select" aria-label="Seleccionar zona" class="zone-select px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 focus:outline-none cursor-pointer">
+        <option value="all">Zona: Todas</option>
+        <option value="norte">Zona: Norte</option>
+        <option value="centro">Zona: Centro / Meseta</option>
+        <option value="este">Zona: Este / Levante</option>
+        <option value="sur">Zona: Sur y Ceuta/Melilla</option>
+        <option value="islas">Zona: Archipiélagos</option>
+        <option id="opt-uniprov" value="uniprov">Zona: Uniprovinciales</option>
+      </select>
+
       <!-- Indicador limpio de progreso y puntuación -->
-      <div class="flex items-center gap-2 ml-auto">
-        <span id="play-progress" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200">
+      <div class="stats-group">
+        <span id="play-progress" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 whitespace-nowrap">
           0 / 19
         </span>
-        <span id="play-score" class="px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-xs font-extrabold text-amber-800 dark:text-amber-300">
+        <span id="play-score" class="px-2.5 py-1.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-xs font-extrabold text-amber-800 dark:text-amber-300 whitespace-nowrap">
           ⭐ 0
         </span>
-        <button id="btn-play-restart" title="Reiniciar partida" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold transition">
+        <button id="btn-play-restart" title="Reiniciar partida" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold transition flex-shrink-0">
           🔄
         </button>
       </div>
@@ -428,7 +497,7 @@
           <div class="w-9 h-9 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-2"></div>
           <p class="text-xs font-bold text-slate-600 dark:text-slate-300">Cargando mapa de España...</p>
         </div>
-        <svg id="play-svg" class="spain-svg" viewBox="0 0 960 660" preserveAspectRatio="xMidYMid meet"></svg>
+        <svg id="play-svg" class="spain-svg" viewBox="0 0 800 540" preserveAspectRatio="xMidYMid meet"></svg>
       </div>
 
       <!-- Controles mínimos de zoom en esquina inferior derecha -->
@@ -472,7 +541,7 @@
       <!-- Mapa de consulta -->
       <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 relative overflow-hidden min-h-[300px]">
         <div id="study-map-container" class="map-canvas-box bg-sky-100/40 dark:bg-slate-950/70">
-          <svg id="study-svg" class="spain-svg" viewBox="0 0 960 660" preserveAspectRatio="xMidYMid meet"></svg>
+          <svg id="study-svg" class="spain-svg" viewBox="0 0 800 540" preserveAspectRatio="xMidYMid meet"></svg>
         </div>
         <div class="absolute bottom-2.5 left-3 px-2.5 py-1 rounded-lg bg-white/90 dark:bg-slate-900/90 text-[11px] font-semibold text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
           Haz clic en cualquier territorio para ver su ficha
@@ -962,17 +1031,17 @@
     }
 
     function getGeoPathGenerator(levelMode) {
-      // Proyección centrada ligeramente hacia arriba (295) para dejar margen cómodo abajo a Ceuta y Melilla
+      // Proyección ajustada al viewBox 800x540 para que Península, Baleares, Ceuta, Melilla y Canarias quepan completos en móvil y PC
       const mainlandProj = d3.geoConicConformal()
-        .center([-3.2, 39.7])
+        .center([-3.2, 39.8])
         .parallels([37, 43])
-        .scale(2820)
-        .translate([525, 295]);
+        .scale(2320)
+        .translate([445, 232]);
 
       const canaryProj = d3.geoMercator()
-        .center([-15.8, 28.3])
-        .scale(2850)
-        .translate([165, 565]);
+        .center([-15.7, 28.35])
+        .scale(2150)
+        .translate([129, 434]);
 
       const mainPath = d3.geoPath().projection(mainlandProj);
       const canaryPath = d3.geoPath().projection(canaryProj);
@@ -1006,14 +1075,14 @@
 
       g.append('rect')
         .attr('class', 'canary-box')
-        .attr('x', 25)
-        .attr('y', 485)
-        .attr('width', 280)
-        .attr('height', 145);
+        .attr('x', 24)
+        .attr('y', 370)
+        .attr('width', 210)
+        .attr('height', 115);
 
       g.append('text')
-        .attr('x', 36)
-        .attr('y', 503)
+        .attr('x', 34)
+        .attr('y', 387)
         .attr('class', 'fill-slate-500 dark:fill-slate-400 text-[10px] font-bold uppercase tracking-wider')
         .text('Islas Canarias');
 
