@@ -1,0 +1,1679 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Geografía 6º Primaria - Mapa Interactivo de España</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- D3.js & TopoJSON para cartografía real de España -->
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <!-- Canvas Confetti para celebraciones -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <!-- Tipografías -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Fredoka', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Contenedores de Mapas SVG */
+    .map-canvas-box {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    svg.spain-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+
+    svg.spain-svg:active {
+      cursor: grabbing;
+    }
+
+    .region-path {
+      fill: #cbd5e1;
+      stroke: #ffffff;
+      stroke-width: 1px;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      transition: fill 0.2s ease, stroke 0.2s ease, opacity 0.25s ease;
+      cursor: pointer;
+    }
+
+    .dark .region-path {
+      fill: #334155;
+      stroke: #0f172a;
+    }
+
+    .region-path.dimmed-zone {
+      fill: #e2e8f0 !important;
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    .dark .region-path.dimmed-zone {
+      fill: #1e293b !important;
+      opacity: 0.3;
+    }
+
+    .region-path:hover:not(.dimmed-zone) {
+      fill: #7dd3fc;
+    }
+
+    .dark .region-path:hover:not(.dimmed-zone) {
+      fill: #0284c7;
+    }
+
+    /* Estados de acierto y estudio */
+    .region-path.correct-1 {
+      fill: #10b981 !important;
+    }
+
+    .region-path.correct-2 {
+      fill: #f59e0b !important;
+    }
+
+    .region-path.correct-hint {
+      fill: #8b5cf6 !important;
+    }
+
+    .region-path.selected-study {
+      fill: #2563eb !important;
+      stroke: #fde047 !important;
+      stroke-width: 2px !important;
+    }
+
+    .region-path.trivial-highlight {
+      fill: #f97316 !important;
+      stroke: #fde047 !important;
+      stroke-width: 2px !important;
+      animation: pulseTrivial 1.4s infinite ease-in-out;
+    }
+
+    @keyframes pulseTrivial {
+      0%, 100% { fill: #f97316; }
+      50% { fill: #fb923c; }
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px); }
+      40% { transform: translateX(5px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+
+    .animate-shake {
+      animation: shake 0.35s cubic-bezier(.36,.07,.19,.97) both;
+    }
+
+    @keyframes pulseHint {
+      0%, 100% { fill: #ef4444; filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.85)); }
+      50% { fill: #fde047; filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95)); }
+    }
+
+    .region-path.hint-pulse {
+      animation: pulseHint 1s infinite ease-in-out !important;
+    }
+
+    .region-path.wrong-flash {
+      fill: #ef4444 !important;
+    }
+
+    /* Recuadro de Canarias */
+    .canary-box {
+      fill: rgba(56, 189, 248, 0.08);
+      stroke: #64748b;
+      stroke-width: 1.1px;
+      stroke-dasharray: 4 3;
+      rx: 10;
+    }
+
+    .dark .canary-box {
+      fill: rgba(30, 41, 59, 0.45);
+      stroke: #475569;
+    }
+
+    /* Ficha arrastrable (Puzzle) */
+    .puzzle-chip {
+      touch-action: none;
+      cursor: grab;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .puzzle-chip:active {
+      cursor: grabbing;
+      transform: scale(1.05);
+    }
+
+    #drag-ghost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+      display: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 h-screen flex flex-col overflow-hidden transition-colors duration-200">
+
+  <!-- BARRA SUPERIOR MINIMALISTA CON LAS 2 GRANDES PESTAÑAS -->
+  <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex-shrink-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <!-- Título corto -->
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-red-500 via-amber-400 to-red-600 flex items-center justify-center font-display font-bold text-sm text-white shadow-sm">
+          6º
+        </div>
+        <span class="font-display font-bold text-base sm:text-lg tracking-tight text-slate-800 dark:text-white">
+          Geografía 6º
+        </span>
+      </div>
+
+      <!-- Selector de 2 Pestañas Principales -->
+      <nav class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+        <button id="tab-btn-play" data-tab="play" class="main-tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm flex items-center gap-1.5">
+          <span>🎮</span>
+          <span>Jugar en el Mapa</span>
+        </button>
+        <button id="tab-btn-study" data-tab="study" class="main-tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 dark:text-slate-300 hover:text-slate-900 flex items-center gap-1.5">
+          <span>📖</span>
+          <span>Ficha Ciencias Sociales</span>
+        </button>
+      </nav>
+
+      <!-- Botones discretos: Sonido y Tema -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-sound" title="Activar / Silenciar sonido" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-sm transition" aria-label="Sonido">
+          <span id="icon-sound">🔊</span>
+        </button>
+        <button id="btn-theme" title="Modo claro / oscuro" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-sm transition" aria-label="Tema">
+          <span id="icon-theme">🌙</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Tooltip flotante compartido -->
+  <div id="map-tooltip" class="pointer-events-none fixed z-50 hidden bg-slate-900/95 text-white px-3 py-1 rounded-lg text-xs font-bold shadow-lg border border-slate-700"></div>
+
+  <!-- ========================================================================
+       PESTAÑA 1: JUGAR EN EL MAPA (PROTAGONISMO TOTAL DEL MAPA)
+       ======================================================================== -->
+  <main id="view-play" class="flex-1 flex flex-col max-w-7xl w-full mx-auto px-2 sm:px-5 py-2 gap-2 overflow-hidden">
+
+    <!-- Barra de control compacta en 1 sola línea -->
+    <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 py-1.5 shadow-sm border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <!-- Comunidades / Provincias -->
+        <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+          <button data-level="ccaa" class="play-level-btn px-2.5 py-1 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition">
+            Comunidades
+          </button>
+          <button data-level="prov" class="play-level-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">
+            Provincias
+          </button>
+        </div>
+
+        <!-- Modo de Juego -->
+        <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+          <button data-mode="locate" class="play-mode-btn px-2.5 py-1 rounded-md text-xs font-bold bg-blue-600 text-white shadow-sm transition">
+            Encuentra
+          </button>
+          <button data-mode="puzzle" class="play-mode-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">
+            Puzzle
+          </button>
+          <button data-mode="trivial" class="play-mode-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">
+            Trivial
+          </button>
+        </div>
+
+        <!-- Desplegable compacto de Zona -->
+        <select id="play-zone-select" aria-label="Seleccionar zona" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 focus:outline-none cursor-pointer">
+          <option value="all">Zona: Todas</option>
+          <option value="norte">Zona: Norte</option>
+          <option value="centro">Zona: Centro</option>
+          <option value="este">Zona: Este</option>
+          <option value="sur">Zona: Sur y Ceuta/Melilla</option>
+          <option value="islas">Zona: Archipiélagos</option>
+          <option value="uniprov">Zona: Uniprovinciales</option>
+        </select>
+      </div>
+
+      <!-- Indicador limpio de progreso y puntuación -->
+      <div class="flex items-center gap-2 ml-auto">
+        <span id="play-progress" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200">
+          0 / 19
+        </span>
+        <span id="play-score" class="px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-xs font-extrabold text-amber-800 dark:text-amber-300">
+          ⭐ 0
+        </span>
+        <button id="btn-play-restart" title="Reiniciar partida" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold transition">
+          🔄
+        </button>
+      </div>
+    </div>
+
+    <!-- Consigna de pregunta limpia en una sola tira -->
+    <div id="play-prompt-bar" class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 shadow-sm border border-slate-200/80 dark:border-slate-800 flex-shrink-0">
+      <!-- Modo Encuentra -->
+      <div id="prompt-locate" class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">Haz clic en:</span>
+          <span id="locate-target-name" class="font-display text-lg sm:text-xl font-bold text-blue-600 dark:text-blue-400">
+            Cargando...
+          </span>
+        </div>
+        <button id="btn-hint" class="px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/50 dark:hover:bg-amber-900/70 text-amber-900 dark:text-amber-200 text-xs font-extrabold transition flex-shrink-0">
+          💡 Pista
+        </button>
+      </div>
+
+      <!-- Modo Puzzle: bandeja horizontal de etiquetas arrastrables -->
+      <div id="prompt-puzzle" class="hidden flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 overflow-x-auto py-0.5 flex-1" id="puzzle-tray">
+          <!-- Etiquetas arrastrables generadas por JS -->
+        </div>
+        <button id="btn-hint-puzzle" class="px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 text-xs font-extrabold transition flex-shrink-0">
+          💡 Pista
+        </button>
+      </div>
+
+      <!-- Modo Trivial: tarjeta limpia con pregunta y 4 opciones -->
+      <div id="prompt-trivial" class="hidden space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <p id="trivial-question-text" class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+            ¿Cuál es la capital de Extremadura?
+          </p>
+        </div>
+        <div id="trivial-options-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <!-- 4 opciones -->
+        </div>
+      </div>
+
+      <!-- Línea única de pista progresiva (solo aparece si falla o pide pista) -->
+      <p id="hint-line" class="hidden mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800 text-xs font-medium text-amber-800 dark:text-amber-300">
+      </p>
+    </div>
+
+    <!-- LIENZO PRINCIPAL DEL MAPA (OCUPA TODO EL ESPACIO RESTANTE) -->
+    <div class="flex-1 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 relative overflow-hidden min-h-0">
+      <!-- Feedback flotante breve -->
+      <div id="toast-feedback" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1 rounded-full text-xs sm:text-sm font-bold shadow-md opacity-0 transition-opacity duration-200 whitespace-nowrap">
+        ¡Bien!
+      </div>
+
+      <div id="play-map-container" class="map-canvas-box bg-sky-100/40 dark:bg-slate-950/70">
+        <div id="map-loader" class="absolute inset-0 flex flex-col items-center justify-center bg-white/90 dark:bg-slate-900/90 z-10">
+          <div class="w-9 h-9 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-2"></div>
+          <p class="text-xs font-bold text-slate-600 dark:text-slate-300">Cargando mapa de España...</p>
+        </div>
+        <svg id="play-svg" class="spain-svg" viewBox="0 0 960 660" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+
+      <!-- Controles mínimos de zoom en esquina inferior derecha -->
+      <div class="absolute bottom-3 right-3 flex items-center gap-1 bg-white/90 dark:bg-slate-900/90 backdrop-blur p-1 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+        <button id="play-zoom-in" title="Acercar" class="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm">+</button>
+        <button id="play-zoom-out" title="Alejar" class="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm">−</button>
+        <button id="play-zoom-reset" title="Centrar mapa" class="px-2 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs">Centrar</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================================
+       PESTAÑA 2: FICHA CIENCIAS SOCIALES (ESTUDIO SEPARADO DEL JUEGO)
+       ======================================================================== -->
+  <section id="view-study" class="hidden flex-1 flex-col max-w-7xl w-full mx-auto px-2 sm:px-5 py-2.5 gap-2.5 overflow-y-auto lg:overflow-hidden">
+
+    <!-- Buscador / Selector rápido superior -->
+    <div class="bg-white dark:bg-slate-900 rounded-xl p-2.5 shadow-sm border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+      <div class="flex flex-wrap items-center gap-2 flex-1">
+        <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+          <button data-study-level="ccaa" class="study-level-btn px-3 py-1 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition">
+            Comunidades (19)
+          </button>
+          <button data-study-level="prov" class="study-level-btn px-3 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">
+            Provincias (52)
+          </button>
+        </div>
+
+        <select id="study-quick-select" aria-label="Elegir territorio" class="flex-1 min-w-[200px] max-w-md px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
+          <!-- Rellenado por JS -->
+        </select>
+      </div>
+
+      <button id="btn-go-play-from-study" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-sm">
+        🎮 Ir a practicar al mapa
+      </button>
+    </div>
+
+    <!-- Contenido principal de Estudio: Mapa interactivo a la izquierda + Ficha a la derecha -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0">
+      <!-- Mapa de consulta -->
+      <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 relative overflow-hidden min-h-[300px]">
+        <div id="study-map-container" class="map-canvas-box bg-sky-100/40 dark:bg-slate-950/70">
+          <svg id="study-svg" class="spain-svg" viewBox="0 0 960 660" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+        <div class="absolute bottom-2.5 left-3 px-2.5 py-1 rounded-lg bg-white/90 dark:bg-slate-900/90 text-[11px] font-semibold text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+          Haz clic en cualquier territorio para ver su ficha
+        </div>
+      </div>
+
+      <!-- Ficha didáctica detallada de 6º de Primaria -->
+      <article class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 dark:border-slate-800 overflow-y-auto space-y-3.5">
+        <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <span id="ficha-tag" class="inline-block text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300 mb-1">
+              Comunidad Autónoma
+            </span>
+            <h2 id="ficha-name" class="font-display text-2xl font-bold text-slate-900 dark:text-white leading-tight">
+              Andalucía
+            </h2>
+          </div>
+          <div id="ficha-flag" class="text-3xl bg-slate-50 dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-slate-700">
+            🟢⚪🟢
+          </div>
+        </div>
+
+        <div class="space-y-2.5 text-xs sm:text-sm">
+          <!-- Capital -->
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex justify-between items-center gap-2">
+            <span class="font-semibold text-slate-500 dark:text-slate-400">🏛️ Capital:</span>
+            <span id="ficha-capital" class="font-extrabold text-slate-900 dark:text-white text-right">Sevilla</span>
+          </div>
+
+          <!-- Comunidad (cuando se consulta una provincia) -->
+          <div id="ficha-parent-row" class="hidden p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex justify-between items-center gap-2">
+            <span class="font-semibold text-slate-500 dark:text-slate-400">🗺️ Comunidad Autónoma:</span>
+            <span id="ficha-parent" class="font-extrabold text-blue-600 dark:text-blue-400 text-right">—</span>
+          </div>
+
+          <!-- Tipo y Provincias -->
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-1.5">
+            <div class="flex justify-between items-center">
+              <span class="font-semibold text-slate-500 dark:text-slate-400">🧩 Organización:</span>
+              <span id="ficha-type" class="font-extrabold text-slate-900 dark:text-white">Pluriprovincial (8 provincias)</span>
+            </div>
+            <p id="ficha-provs-list" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Almería, Cádiz, Córdoba, Granada, Huelva, Jaén, Málaga, Sevilla.
+            </p>
+          </div>
+
+          <!-- Relieve destacado -->
+          <div class="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/60 dark:border-amber-800/40 space-y-1">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300 block">
+              ⛰️ Relieve destacado:
+            </span>
+            <p id="ficha-relief" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+              Sistemas Béticos (Sierra Nevada, pico Mulhacén 3.479 m), Sierra Morena y Depresión del Guadalquivir.
+            </p>
+          </div>
+
+          <!-- Ríos principales -->
+          <div class="p-3 rounded-xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/60 dark:border-sky-800/40 space-y-1">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-sky-800 dark:text-sky-300 block">
+              💧 Ríos principales:
+            </span>
+            <p id="ficha-rivers" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+              Río Guadalquivir y sus afluentes (Genil), además del Guadiana en el oeste.
+            </p>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Clon flotante para Arrastrar y Soltar (Puzzle) -->
+  <div id="drag-ghost" class="px-3.5 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-sm shadow-2xl border-2 border-white">
+    Madrid
+  </div>
+
+  <!-- MODAL RESUMEN FINAL AL TERMINAR LA PARTIDA -->
+  <div id="modal-summary" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-center space-y-4">
+      <div class="text-4xl">🎓</div>
+      <div>
+        <h2 id="sum-title" class="font-display text-2xl font-bold text-slate-900 dark:text-white">¡Reto completado!</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Ciencias Sociales • 6º Primaria</p>
+      </div>
+
+      <!-- Nota sobre 10 -->
+      <div class="py-3 px-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800">
+        <div class="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Nota final</div>
+        <div id="sum-grade" class="font-display text-4xl font-bold text-emerald-600 dark:text-emerald-400">10 / 10</div>
+        <div id="sum-details" class="text-xs text-slate-600 dark:text-slate-300 mt-1">19/19 a la primera • ⭐ 1900 pts</div>
+      </div>
+
+      <!-- Aviso discreto de medalla nueva si se desbloquea -->
+      <div id="sum-medal-alert" class="hidden text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/40 py-2 px-3 rounded-xl">
+        🏅 ¡Nueva medalla desbloqueada!
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <button id="btn-retry-mistakes" class="hidden w-full py-2.5 px-4 rounded-xl font-bold text-sm bg-amber-500 hover:bg-amber-600 text-white transition">
+          🔁 Repasar fallos (<span id="mistakes-count">0</span>)
+        </button>
+        <button id="btn-play-again" class="w-full py-2.5 px-4 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 text-white transition">
+          Volver a jugar
+        </button>
+        <button id="btn-open-medals" class="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white pt-1 underline">
+          Ver mis medallas (<span id="medals-mini-count">0/6</span>)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DISCRETO DE MEDALLAS -->
+  <div id="modal-medals" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+        <h3 class="font-display text-lg font-bold">🏅 Mis Medallas de 6º</h3>
+        <button id="btn-close-medals" class="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 font-bold text-xs">✕</button>
+      </div>
+      <div id="medals-list" class="grid grid-cols-1 gap-2 max-h-72 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. BASE DE DATOS CURRICULAR DE 6º PRIMARIA (CAPITALES, RELIEVE Y RÍOS)
+     * ============================================================================
+     */
+    const CCAA_DATA = {
+      "01": {
+        name: "Andalucía", capital: "Sevilla", flag: "🟢⚪🟢", zone: "sur",
+        zoneLabel: "Sur peninsular",
+        provinces: ["Almería", "Cádiz", "Córdoba", "Granada", "Huelva", "Jaén", "Málaga", "Sevilla"],
+        relief: "Sistemas Béticos (Sierra Nevada con el Mulhacén, 3.479 m), Sierra Morena y Depresión del Guadalquivir.",
+        rivers: "Río Guadalquivir (nace en la Sierra de Cazorla) y su afluente el Genil; río Guadiana al oeste."
+      },
+      "02": {
+        name: "Aragón", capital: "Zaragoza", flag: "🟡🔴🟡", zone: "norte",
+        zoneLabel: "Noreste / Valle del Ebro",
+        provinces: ["Huesca", "Teruel", "Zaragoza"],
+        relief: "Pirineos al norte (pico Aneto, 3.404 m), Depresión del Ebro en el centro y Sistema Ibérico al sur.",
+        rivers: "Río Ebro y sus afluentes pirenaicos (Aragón, Gállego, Cinca) y el Jalón."
+      },
+      "03": {
+        name: "Principado de Asturias", capital: "Oviedo", flag: "🔵🟡", zone: "norte",
+        zoneLabel: "Norte / Cornisa Cantábrica", uniprovincial: true,
+        provinces: ["Asturias"],
+        relief: "Cordillera Cantábrica y Picos de Europa (Torre de Cerredo, 2.650 m).",
+        rivers: "Ríos cortos y caudalosos de la vertiente cantábrica: Nalón, Narcea y Navia."
+      },
+      "04": {
+        name: "Illes Balears", capital: "Palma", flag: "🟡🔴🟣", zone: "islas",
+        zoneLabel: "Archipiélago Mediterráneo", uniprovincial: true,
+        provinces: ["Illes Balears"],
+        relief: "Archipiélago en el mar Mediterráneo (Mallorca, Menorca, Ibiza, Formentera y Cabrera). Destaca la Serra de Tramuntana.",
+        rivers: "No tiene ríos permanentes; presenta torrentes que llevan agua cuando llueve."
+      },
+      "05": {
+        name: "Canarias", capital: "Las Palmas de G.C. y S.C. de Tenerife", flag: "⚪🔵🟡", zone: "islas",
+        zoneLabel: "Archipiélago Atlántico",
+        provinces: ["Las Palmas", "Santa Cruz de Tenerife"],
+        relief: "Relieve volcánico en el océano Atlántico. En Tenerife está el Teide (3.715 m), el pico más alto de España.",
+        rivers: "No tiene ríos permanentes; cuenta con barrancos por donde corre el agua tras las lluvias."
+      },
+      "06": {
+        name: "Cantabria", capital: "Santander", flag: "⚪🔴", zone: "norte",
+        zoneLabel: "Norte / Cornisa Cantábrica", uniprovincial: true,
+        provinces: ["Cantabria"],
+        relief: "Cordillera Cantábrica y Picos de Europa, con valles estrechos que bajan hacia el mar Cantábrico.",
+        rivers: "En Fontibre nace el río Ebro; hacia el Cantábrico desembocan los ríos Saja, Besaya y Pas."
+      },
+      "07": {
+        name: "Castilla y León", capital: "Valladolid", flag: "🔴🟡⚪", zone: "centro",
+        zoneLabel: "Interior / Submeseta Norte",
+        provinces: ["Ávila", "Burgos", "León", "Palencia", "Salamanca", "Segovia", "Soria", "Valladolid", "Zamora"],
+        relief: "Ocupa la Submeseta Norte, rodeada por los Montes de León, Cordillera Cantábrica, Sistema Ibérico y Sistema Central (Sierra de Gredos).",
+        rivers: "Río Duero (nace en los Picos de Urbión, Soria) y sus afluentes Pisuerga, Esla y Tormes."
+      },
+      "08": {
+        name: "Castilla-La Mancha", capital: "Toledo", flag: "🔴⚪", zone: "centro",
+        zoneLabel: "Interior / Submeseta Sur",
+        provinces: ["Albacete", "Ciudad Real", "Cuenca", "Guadalajara", "Toledo"],
+        relief: "Ocupa gran parte de la Submeseta Sur, dividida por los Montes de Toledo y bordeada por el Sistema Ibérico y Sierra Morena.",
+        rivers: "Río Tajo al norte, río Guadiana en el centro y río Júcar al este."
+      },
+      "09": {
+        name: "Cataluña", capital: "Barcelona", flag: "🟡🔴🟡", zone: "este",
+        zoneLabel: "Noreste / Costa Mediterránea",
+        provinces: ["Barcelona", "Girona", "Lleida", "Tarragona"],
+        relief: "Pirineos al norte, Depresión del Ebro al oeste y Cordillera Costero-Catalana junto al Mediterráneo.",
+        rivers: "Tramo final y delta del río Ebro, río Segre, Llobregat y Ter."
+      },
+      "10": {
+        name: "Comunitat Valenciana", capital: "Valencia", flag: "🟡🔴🔵", zone: "este",
+        zoneLabel: "Este / Costa de Levante",
+        provinces: ["Alicante / Alacant", "Castellón / Castelló", "Valencia / València"],
+        relief: "Estribaciones del Sistema Ibérico al norte, Sistemas Béticos al sur y amplias llanuras litorales.",
+        rivers: "Ríos de la vertiente mediterránea: Turia, Júcar y Segura."
+      },
+      "11": {
+        name: "Extremadura", capital: "Mérida", flag: "🟢⚪⚫", zone: "centro",
+        zoneLabel: "Oeste / Interior peninsular",
+        provinces: ["Badajoz", "Cáceres"],
+        relief: "Penillanura extremeña recorrida por las sierras de Gredos (norte), Montes de Toledo (centro) y Sierra Morena (sur).",
+        rivers: "Río Tajo al norte y río Guadiana en el sur, con grandes embalses."
+      },
+      "12": {
+        name: "Galicia", capital: "Santiago de Compostela", flag: "⚪🔵", zone: "norte",
+        zoneLabel: "Noroeste peninsular",
+        provinces: ["A Coruña", "Lugo", "Ourense", "Pontevedra"],
+        relief: "Macizo Galaico y costa muy recortada con rías altas y rías bajas entre el Atlántico y el Cantábrico.",
+        rivers: "Río Miño (el más largo y caudaloso de Galicia) y su afluente el Sil."
+      },
+      "13": {
+        name: "Comunidad de Madrid", capital: "Madrid", flag: "🔴⭐", zone: "centro",
+        zoneLabel: "Centro de la Península", uniprovincial: true,
+        provinces: ["Madrid"],
+        relief: "Sierra de Guadarrama y Somosierra (Sistema Central) al norte, y llanura de la Submeseta Sur al sur.",
+        rivers: "Río Jarama (afluente del Tajo) y su afluente el río Manzanares."
+      },
+      "14": {
+        name: "Región de Murcia", capital: "Murcia", flag: "🔴🟡", zone: "este",
+        zoneLabel: "Sureste / Costa Mediterránea", uniprovincial: true,
+        provinces: ["Murcia"],
+        relief: "Cordilleras Béticas en el interior y llanura litoral junto al mar Mediterráneo y el Mar Menor.",
+        rivers: "Río Segura y su afluente el Guadalentín."
+      },
+      "15": {
+        name: "Comunidad Foral de Navarra", capital: "Pamplona", flag: "🔴👑", zone: "norte",
+        zoneLabel: "Norte / Pirineos y Valle del Ebro", uniprovincial: true,
+        provinces: ["Navarra"],
+        relief: "Pirineos occidentales al norte y la Ribera (Depresión del Ebro) al sur.",
+        rivers: "Río Ebro, río Aragón y río Bidasoa."
+      },
+      "16": {
+        name: "País Vasco", capital: "Vitoria-Gasteiz", flag: "🔴🟢⚪", zone: "norte",
+        zoneLabel: "Norte / Mar Cantábrico",
+        provinces: ["Álava / Araba", "Bizkaia", "Gipuzkoa"],
+        relief: "Montes Vascos, que enlazan la Cordillera Cantábrica con los Pirineos.",
+        rivers: "Ríos Nervión y Bidasoa hacia el Cantábrico, y el río Ebro marcando el límite sur."
+      },
+      "17": {
+        name: "La Rioja", capital: "Logroño", flag: "🔴⚪🟢🟡", zone: "norte",
+        zoneLabel: "Norte / Valle del Ebro", uniprovincial: true,
+        provinces: ["La Rioja"],
+        relief: "Valle del Ebro al norte y Sistema Ibérico (Sierra de la Demanda) al sur.",
+        rivers: "Río Ebro y sus afluentes Najerilla y Tirón."
+      },
+      "18": {
+        name: "Ceuta", capital: "Ceuta", flag: "⚪⚫", zone: "sur",
+        zoneLabel: "Norte de África (Estrecho)", uniprovincial: true,
+        provinces: ["Ceuta"],
+        relief: "Ciudad Autónoma en la costa norteafricana junto al estrecho de Gibraltar (Monte Hacho).",
+        rivers: "Sin ríos permanentes; costa bañada por el mar Mediterráneo."
+      },
+      "19": {
+        name: "Melilla", capital: "Melilla", flag: "🔵👑", zone: "sur",
+        zoneLabel: "Norte de África (Mar de Alborán)", uniprovincial: true,
+        provinces: ["Melilla"],
+        relief: "Ciudad Autónoma en la costa norteafricana bañada por el mar de Alborán.",
+        rivers: "Río de Oro (cauce estacional)."
+      }
+    };
+
+    const PROVINCES_DATA = {
+      "01": { name: "Álava / Araba", capital: "Vitoria-Gasteiz", ccaa: "16", relief: "Llanada Alavesa y Montes Vascos.", rivers: "Ríos Ebro y Zadorra." },
+      "02": { name: "Albacete", capital: "Albacete", ccaa: "08", relief: "Llanura manchega y Sierra de Alcaraz.", rivers: "Ríos Júcar y Segura." },
+      "03": { name: "Alicante / Alacant", capital: "Alicante", ccaa: "10", relief: "Sistemas Béticos y costa mediterránea.", rivers: "Ríos Segura y Vinalopó." },
+      "04": { name: "Almería", capital: "Almería", ccaa: "01", relief: "Sierra de los Filabres, Sierra Nevada y Cabo de Gata.", rivers: "Río Andarax y Almanzora." },
+      "05": { name: "Ávila", capital: "Ávila", ccaa: "07", relief: "Sierra de Gredos (pico Almanzor, 2.592 m).", rivers: "Ríos Adaja y Alberche." },
+      "06": { name: "Badajoz", capital: "Badajoz", ccaa: "11", relief: "Es la provincia más grande de España; Vegas del Guadiana y Sierra Morena.", rivers: "Río Guadiana." },
+      "07": { name: "Illes Balears", capital: "Palma", ccaa: "04", relief: "Serra de Tramuntana en Mallorca.", rivers: "Torrentes estacionales." },
+      "08": { name: "Barcelona", capital: "Barcelona", ccaa: "09", relief: "Cordillera Prelitoral y Litoral catalana.", rivers: "Ríos Llobregat y Besòs." },
+      "09": { name: "Burgos", capital: "Burgos", ccaa: "07", relief: "Submeseta Norte y Sierra de la Demanda.", rivers: "Ríos Duero, Arlanzón y Ebro." },
+      "10": { name: "Cáceres", capital: "Cáceres", ccaa: "11", relief: "Segunda provincia más extensa; Sierra de Gredos y penillanura.", rivers: "Río Tajo y Alagón." },
+      "11": { name: "Cádiz", capital: "Cádiz", ccaa: "01", relief: "Serranía de Grazalema y Estrecho de Gibraltar.", rivers: "Ríos Guadalquivir y Guadalete." },
+      "12": { name: "Castellón / Castelló", capital: "Castellón de la Plana", ccaa: "10", relief: "Sistema Ibérico (Maestrazgo) y costa mediterránea.", rivers: "Río Mijares." },
+      "13": { name: "Ciudad Real", capital: "Ciudad Real", ccaa: "08", relief: "Llanura de La Mancha y Campo de Calatrava.", rivers: "Río Guadiana (Tablas de Daimiel)." },
+      "14": { name: "Córdoba", capital: "Córdoba", ccaa: "01", relief: "Sierra Morena al norte y Valle del Guadalquivir.", rivers: "Río Guadalquivir." },
+      "15": { name: "A Coruña", capital: "A Coruña", ccaa: "12", relief: "Costa Atlántica y Rías Altas.", rivers: "Ríos Tambre y Ulla." },
+      "16": { name: "Cuenca", capital: "Cuenca", ccaa: "08", relief: "Serranía de Cuenca (Sistema Ibérico).", rivers: "Ríos Júcar y Guadiana." },
+      "17": { name: "Girona", capital: "Girona", ccaa: "09", relief: "Pirineos orientales y Costa Brava.", rivers: "Ríos Ter y Fluvià." },
+      "18": { name: "Granada", capital: "Granada", ccaa: "01", relief: "Sierra Nevada (pico Mulhacén, 3.479 m).", rivers: "Río Genil." },
+      "19": { name: "Guadalajara", capital: "Guadalajara", ccaa: "08", relief: "Sistema Central y Montes Universales.", rivers: "Aquí nace el río Tajo; río Henares." },
+      "20": { name: "Gipuzkoa", capital: "San Sebastián / Donostia", ccaa: "16", relief: "Es la provincia más pequeña de España; Montes Vascos.", rivers: "Ríos Bidasoa y Oria." },
+      "21": { name: "Huelva", capital: "Huelva", ccaa: "01", relief: "Sierra de Aracena y Marismas de Doñana.", rivers: "Ríos Guadiana, Odiel y Tinto." },
+      "22": { name: "Huesca", capital: "Huesca", ccaa: "02", relief: "Pirineos centrales (pico Aneto, 3.404 m).", rivers: "Ríos Cinca, Gállego y Aragón." },
+      "23": { name: "Jaén", capital: "Jaén", ccaa: "01", relief: "Sierra de Cazorla y Sierra Morena.", rivers: "Aquí nace el río Guadalquivir." },
+      "24": { name: "León", capital: "León", ccaa: "07", relief: "Cordillera Cantábrica y Montes de León.", rivers: "Ríos Esla y Sil." },
+      "25": { name: "Lleida", capital: "Lleida", ccaa: "09", relief: "Pirineos y Depresión del Ebro (sin costa).", rivers: "Río Segre." },
+      "26": { name: "La Rioja", capital: "Logroño", ccaa: "17", relief: "Valle del Ebro y Sistema Ibérico.", rivers: "Río Ebro." },
+      "27": { name: "Lugo", capital: "Lugo", ccaa: "12", relief: "Sierra de los Ancares y costa cantábrica.", rivers: "Aquí nace el río Miño." },
+      "28": { name: "Madrid", capital: "Madrid", ccaa: "13", relief: "Sierra de Guadarrama (Sistema Central).", rivers: "Ríos Jarama y Manzanares." },
+      "29": { name: "Málaga", capital: "Málaga", ccaa: "01", relief: "Serranía de Ronda y Costa del Sol.", rivers: "Río Guadalhorce." },
+      "30": { name: "Murcia", capital: "Murcia", ccaa: "14", relief: "Cordilleras Béticas y Mar Menor.", rivers: "Río Segura." },
+      "31": { name: "Navarra", capital: "Pamplona", ccaa: "15", relief: "Pirineos occidentales y Valle del Ebro.", rivers: "Ríos Ebro y Aragón." },
+      "32": { name: "Ourense", capital: "Ourense", ccaa: "12", relief: "Macizo Galaico (única provincia gallega sin costa).", rivers: "Ríos Miño y Sil." },
+      "33": { name: "Asturias", capital: "Oviedo", ccaa: "03", relief: "Cordillera Cantábrica y Picos de Europa.", rivers: "Ríos Nalón y Narcea." },
+      "34": { name: "Palencia", capital: "Palencia", ccaa: "07", relief: "Montaña Palentina y Tierra de Campos.", rivers: "Ríos Pisuerga y Carrión." },
+      "35": { name: "Las Palmas", capital: "Las Palmas de Gran Canaria", ccaa: "05", relief: "Islas de Gran Canaria, Fuerteventura y Lanzarote.", rivers: "Barrancos volcánicos." },
+      "36": { name: "Pontevedra", capital: "Pontevedra", ccaa: "12", relief: "Rías Baixas en el océano Atlántico.", rivers: "Tramo final del río Miño." },
+      "37": { name: "Salamanca", capital: "Salamanca", ccaa: "07", relief: "Sierra de Francia y penillanura.", rivers: "Ríos Tormes y Duero." },
+      "38": { name: "Santa Cruz de Tenerife", capital: "Santa Cruz de Tenerife", ccaa: "05", relief: "Tenerife (Teide, 3.715 m), La Palma, La Gomera y El Hierro.", rivers: "Barrancos volcánicos." },
+      "39": { name: "Cantabria", capital: "Santander", ccaa: "06", relief: "Cordillera Cantábrica y costa cantábrica.", rivers: "Nacimiento del Ebro; ríos Saja y Pas." },
+      "40": { name: "Segovia", capital: "Segovia", ccaa: "07", relief: "Sierra de Guadarrama (Sistema Central).", rivers: "Ríos Eresma y Duratón." },
+      "41": { name: "Sevilla", capital: "Sevilla", ccaa: "01", relief: "Depresión del Guadalquivir y campiña.", rivers: "Río Guadalquivir." },
+      "42": { name: "Soria", capital: "Soria", ccaa: "07", relief: "Sistema Ibérico (Picos de Urbión).", rivers: "Aquí nace el río Duero." },
+      "43": { name: "Tarragona", capital: "Tarragona", ccaa: "09", relief: "Costa Dorada y Delta del Ebro.", rivers: "Desembocadura del río Ebro." },
+      "44": { name: "Teruel", capital: "Teruel", ccaa: "02", relief: "Sistema Ibérico (Montes Universales).", rivers: "Ríos Turia y Guadalope." },
+      "45": { name: "Toledo", capital: "Toledo", ccaa: "08", relief: "Montes de Toledo y valle del Tajo.", rivers: "Río Tajo." },
+      "46": { name: "Valencia / València", capital: "Valencia", ccaa: "10", relief: "Llanura litoral valenciana y Albufera.", rivers: "Ríos Turia y Júcar." },
+      "47": { name: "Valladolid", capital: "Valladolid", ccaa: "07", relief: "Centro de la Submeseta Norte.", rivers: "Ríos Duero y Pisuerga." },
+      "48": { name: "Bizkaia", capital: "Bilbao", ccaa: "16", relief: "Montes Vascos y costa cantábrica.", rivers: "Ría de Bilbao (Nervión)." },
+      "49": { name: "Zamora", capital: "Zamora", ccaa: "07", relief: "Submeseta Norte y Lago de Sanabria.", rivers: "Ríos Duero y Esla." },
+      "50": { name: "Zaragoza", capital: "Zaragoza", ccaa: "02", relief: "Depresión del Ebro y Moncayo (Sistema Ibérico).", rivers: "Río Ebro." },
+      "51": { name: "Ceuta", capital: "Ceuta", ccaa: "18", relief: "Estrecho de Gibraltar (Monte Hacho).", rivers: "Costa mediterránea." },
+      "52": { name: "Melilla", capital: "Melilla", ccaa: "19", relief: "Costa norteafricana (Mar de Alborán).", rivers: "Río de Oro." }
+    };
+
+    const PROV_TO_CCAA = {};
+    Object.entries(PROVINCES_DATA).forEach(([id, info]) => { PROV_TO_CCAA[id] = info.ccaa; });
+
+    const SPECIAL_TRIVIAL_QUESTIONS = [
+      { q: "¿Cuál es la capital de Extremadura?", options: ["Mérida", "Badajoz", "Cáceres", "Plasencia"], answer: "Mérida", highlightCCAA: "11" },
+      { q: "¿Cuál es la capital de Galicia?", options: ["Santiago de Compostela", "A Coruña", "Vigo", "Lugo"], answer: "Santiago de Compostela", highlightCCAA: "12" },
+      { q: "¿Cuál es la capital (sede institucional) del País Vasco?", options: ["Vitoria-Gasteiz", "Bilbao", "San Sebastián", "Pamplona"], answer: "Vitoria-Gasteiz", highlightCCAA: "16" },
+      { q: "¿Cuál es la capital de Castilla-La Mancha?", options: ["Toledo", "Albacete", "Ciudad Real", "Cuenca"], answer: "Toledo", highlightCCAA: "08" },
+      { q: "¿Cuántas provincias tiene Castilla y León?", options: ["9 provincias", "8 provincias", "5 provincias", "7 provincias"], answer: "9 provincias", highlightCCAA: "07" },
+      { q: "¿Cuál de estas Comunidades es UNIPROVINCIAL?", options: ["La Rioja", "Aragón", "Extremadura", "País Vasco"], answer: "La Rioja", highlightCCAA: "17" },
+      { q: "¿Cuál es el pico más alto de España (3.715 m)?", options: ["El Teide (Canarias)", "Mulhacén (Andalucía)", "Aneto (Aragón)", "Almanzor (Ávila)"], answer: "El Teide (Canarias)", highlightCCAA: "05" },
+      { q: "¿Cuál es la provincia más grande de España?", options: ["Badajoz", "Cáceres", "Ciudad Real", "Zaragoza"], answer: "Badajoz", highlightProv: "06" }
+    ];
+
+    const MEDALS_CATALOG = [
+      { id: "ccaa_master", icon: "🇪🇸", title: "Experto en Comunidades", desc: "Completa las 17 CCAA + Ceuta y Melilla con nota ≥ 8." },
+      { id: "capitals_pro", icon: "🎓", title: "Maestro de Capitales", desc: "Supera el Trivial con nota ≥ 8." },
+      { id: "zone_champion", icon: "🗺️", title: "Conquistador de Zona", desc: "Completa un bloque de zona sin ningún fallo." },
+      { id: "prov_50", icon: "🏆", title: "Maestro de las 50 Provincias", desc: "Completa todas las provincias de España." },
+      { id: "puzzle_pro", icon: "🧩", title: "Rey del Puzzle", desc: "Completa una partida en modo Puzzle con nota ≥ 8." },
+      { id: "perfect_10", icon: "⭐", title: "Matrícula de Honor (10/10)", desc: "Consigue un 10 sobre 10 en cualquier reto." }
+    ];
+
+    /**
+     * ============================================================================
+     * 2. SONIDO WEB AUDIO API
+     * ============================================================================
+     */
+    class SoundFX {
+      constructor() {
+        this.enabled = true;
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) this.ctx = new AudioContext();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      }
+      playTone(freq, type, duration, delay = 0, gainVal = 0.12) {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+          gain.gain.setValueAtTime(gainVal, this.ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(this.ctx.currentTime + delay);
+          osc.stop(this.ctx.currentTime + delay + duration);
+        } catch (e) {}
+      }
+      correct(streak = 1) {
+        const base = Math.min(523.25 + streak * 18, 860);
+        this.playTone(base, 'sine', 0.13, 0, 0.14);
+        this.playTone(base * 1.25, 'sine', 0.2, 0.08, 0.15);
+      }
+      wrong() {
+        this.playTone(190, 'triangle', 0.16, 0, 0.13);
+        this.playTone(150, 'triangle', 0.22, 0.09, 0.13);
+      }
+      win() {
+        [523.25, 659.25, 783.99, 1046.50].forEach((n, i) => this.playTone(n, 'triangle', 0.25, i * 0.1, 0.16));
+      }
+      click() {
+        this.playTone(460, 'sine', 0.04, 0, 0.04);
+      }
+    }
+    const sfx = new SoundFX();
+
+    /**
+     * ============================================================================
+     * 3. ESTADO GLOBAL
+     * ============================================================================
+     */
+    const state = {
+      activeTab: 'play',   // 'play' | 'study'
+      level: 'ccaa',       // 'ccaa' | 'prov'
+      mode: 'locate',      // 'locate' | 'puzzle' | 'trivial'
+      zone: 'all',
+      activeIds: [],
+      queue: [],
+      mistakesList: [],
+      currentTarget: null,
+      completed: {},
+      attemptsOnCurrent: 0,
+      firstTryCount: 0,
+      score: 0,
+      streak: 0,
+      isFinished: false,
+      studyLevel: 'ccaa',
+      selectedStudyId: '01',
+      geoLoaded: false,
+      ccaaFeatures: [],
+      provFeatures: [],
+      playSvg: null,
+      playMapGroup: null,
+      playZoom: null,
+      studySvg: null,
+      studyMapGroup: null
+    };
+
+    /**
+     * ============================================================================
+     * 4. CARGA Y DIBUJO DE LOS MAPAS (JUEGO Y ESTUDIO)
+     * ============================================================================
+     */
+    async function loadSpainMap() {
+      const loader = document.getElementById('map-loader');
+      try {
+        const urls = [
+          'https://cdn.jsdelivr.net/npm/es-atlas@0.3.0/es/provinces.json',
+          'https://unpkg.com/es-atlas@0.3.0/es/provinces.json'
+        ];
+        let topoData = null;
+        for (const url of urls) {
+          try {
+            const res = await fetch(url);
+            if (res.ok) { topoData = await res.json(); break; }
+          } catch (err) {}
+        }
+        if (!topoData) throw new Error('Error de red');
+
+        const provObjectKey = Object.keys(topoData.objects)[0];
+        const rawProvinces = topojson.feature(topoData, topoData.objects[provObjectKey]).features;
+
+        state.provFeatures = rawProvinces.map(f => {
+          f.id = String(f.id || f.properties?.id || f.properties?.cod_prov || '').padStart(2, '0');
+          return f;
+        }).filter(f => PROVINCES_DATA[f.id]);
+
+        const geometriesByCCAA = {};
+        topoData.objects[provObjectKey].geometries.forEach(geom => {
+          const pid = String(geom.id || geom.properties?.id || '').padStart(2, '0');
+          const ccaaId = PROV_TO_CCAA[pid];
+          if (ccaaId) {
+            if (!geometriesByCCAA[ccaaId]) geometriesByCCAA[ccaaId] = [];
+            geometriesByCCAA[ccaaId].push(geom);
+          }
+        });
+
+        state.ccaaFeatures = Object.keys(CCAA_DATA).map(ccaaId => ({
+          type: 'Feature',
+          id: ccaaId,
+          geometry: topojson.merge(topoData, geometriesByCCAA[ccaaId] || [])
+        }));
+
+        state.geoLoaded = true;
+        loader.classList.add('hidden');
+
+        initSvgCanvas('play-svg', true);
+        initSvgCanvas('study-svg', false);
+        updateMedalsMiniCount();
+        startNewGame();
+        populateStudySelect();
+        renderStudyMap();
+        updateFichaCard('01');
+      } catch (e) {
+        loader.innerHTML = `<p class="text-xs font-bold text-red-600 p-4 text-center">No se pudo cargar el mapa. Revisa tu conexión y recarga.</p>`;
+      }
+    }
+
+    function getGeoPathGenerator(levelMode) {
+      const mainlandProj = d3.geoConicConformal()
+        .center([-3.2, 40.1])
+        .parallels([37, 43])
+        .scale(2950)
+        .translate([515, 315]);
+
+      const canaryProj = d3.geoMercator()
+        .center([-15.8, 28.3])
+        .scale(2950)
+        .translate([165, 565]);
+
+      const mainPath = d3.geoPath().projection(mainlandProj);
+      const canaryPath = d3.geoPath().projection(canaryProj);
+
+      return function(feature) {
+        const isCanary = (levelMode === 'ccaa' && feature.id === '05') ||
+                         (levelMode === 'prov' && (feature.id === '35' || feature.id === '38'));
+        return isCanary ? canaryPath(feature) : mainPath(feature);
+      };
+    }
+
+    function initSvgCanvas(svgId, isPlayMap) {
+      const svg = d3.select(`#${svgId}`);
+      svg.selectAll('*').remove();
+      const g = svg.append('g');
+
+      g.append('rect')
+        .attr('class', 'canary-box')
+        .attr('x', 25)
+        .attr('y', 485)
+        .attr('width', 280)
+        .attr('height', 145);
+
+      g.append('text')
+        .attr('x', 36)
+        .attr('y', 503)
+        .attr('class', 'fill-slate-500 dark:fill-slate-400 text-[10px] font-bold uppercase tracking-wider')
+        .text('Islas Canarias');
+
+      g.append('g').attr('class', 'regions-layer');
+
+      const zoom = d3.zoom()
+        .scaleExtent([0.85, 6])
+        .on('zoom', (event) => g.attr('transform', event.transform));
+
+      svg.call(zoom);
+
+      if (isPlayMap) {
+        state.playSvg = svg;
+        state.playMapGroup = g;
+        state.playZoom = zoom;
+        document.getElementById('play-zoom-in').onclick = () => svg.transition().duration(250).call(zoom.scaleBy, 1.4);
+        document.getElementById('play-zoom-out').onclick = () => svg.transition().duration(250).call(zoom.scaleBy, 0.7);
+        document.getElementById('play-zoom-reset').onclick = () => svg.transition().duration(300).call(zoom.transform, d3.zoomIdentity);
+      } else {
+        state.studySvg = svg;
+        state.studyMapGroup = g;
+      }
+    }
+
+    function renderPlayMap() {
+      if (!state.geoLoaded) return;
+      const features = state.level === 'ccaa' ? state.ccaaFeatures : state.provFeatures;
+      const pathGen = getGeoPathGenerator(state.level);
+      const layer = state.playMapGroup.select('.regions-layer');
+      const tooltip = document.getElementById('map-tooltip');
+
+      layer.selectAll('path.region-path').remove();
+      layer.selectAll('path.region-path')
+        .data(features, d => d.id)
+        .enter()
+        .append('path')
+        .attr('class', d => {
+          const included = state.activeIds.includes(d.id);
+          const status = state.completed[d.id] || '';
+          return `region-path ${!included ? 'dimmed-zone' : ''} ${status}`;
+        })
+        .attr('data-id', d => d.id)
+        .attr('d', d => pathGen(d))
+        .on('mouseenter', function(event, d) {
+          if (!state.activeIds.includes(d.id) || !state.completed[d.id]) return;
+          const info = getEntityInfo(d.id, state.level);
+          tooltip.textContent = `${info.name} (${info.capital})`;
+          tooltip.classList.remove('hidden');
+        })
+        .on('mousemove', (event) => {
+          if (!tooltip.classList.contains('hidden')) {
+            tooltip.style.left = (event.clientX + 12) + 'px';
+            tooltip.style.top = (event.clientY - 26) + 'px';
+          }
+        })
+        .on('mouseleave', () => tooltip.classList.add('hidden'))
+        .on('click', function(event, d) {
+          event.stopPropagation();
+          if (!state.activeIds.includes(d.id)) return;
+          handlePlayRegionClick(d.id, this);
+        });
+    }
+
+    function renderStudyMap() {
+      if (!state.geoLoaded) return;
+      const features = state.studyLevel === 'ccaa' ? state.ccaaFeatures : state.provFeatures;
+      const pathGen = getGeoPathGenerator(state.studyLevel);
+      const layer = state.studyMapGroup.select('.regions-layer');
+      const tooltip = document.getElementById('map-tooltip');
+
+      layer.selectAll('path.region-path').remove();
+      layer.selectAll('path.region-path')
+        .data(features, d => d.id)
+        .enter()
+        .append('path')
+        .attr('class', d => `region-path ${d.id === state.selectedStudyId ? 'selected-study' : ''}`)
+        .attr('data-study-id', d => d.id)
+        .attr('d', d => pathGen(d))
+        .on('mouseenter', function(event, d) {
+          const info = getEntityInfo(d.id, state.studyLevel);
+          tooltip.textContent = info.name;
+          tooltip.classList.remove('hidden');
+        })
+        .on('mousemove', (event) => {
+          if (!tooltip.classList.contains('hidden')) {
+            tooltip.style.left = (event.clientX + 12) + 'px';
+            tooltip.style.top = (event.clientY - 26) + 'px';
+          }
+        })
+        .on('mouseleave', () => tooltip.classList.add('hidden'))
+        .on('click', function(event, d) {
+          event.stopPropagation();
+          sfx.click();
+          state.selectedStudyId = d.id;
+          layer.selectAll('path.region-path').classed('selected-study', false);
+          d3.select(this).classed('selected-study', true);
+          document.getElementById('study-quick-select').value = d.id;
+          updateFichaCard(d.id);
+        });
+    }
+
+    /**
+     * ============================================================================
+     * 5. LÓGICA DE JUEGO (ENCUENTRA, PUZZLE Y TRIVIAL)
+     * ============================================================================
+     */
+    function getFilteredIdsForZone() {
+      const allIds = Object.keys(state.level === 'ccaa' ? CCAA_DATA : PROVINCES_DATA);
+      if (state.zone === 'all') return allIds;
+
+      return allIds.filter(id => {
+        const ccaaId = state.level === 'ccaa' ? id : PROVINCES_DATA[id].ccaa;
+        const ccaaObj = CCAA_DATA[ccaaId];
+        if (state.zone === 'uniprov') return Boolean(ccaaObj.uniprovincial);
+        return ccaaObj.zone === state.zone;
+      });
+    }
+
+    function getEntityInfo(id, lvl) {
+      if (lvl === 'ccaa') {
+        const c = CCAA_DATA[id];
+        return {
+          id, name: c.name, capital: c.capital, flag: c.flag,
+          zoneLabel: c.zoneLabel,
+          typeText: c.uniprovincial ? 'Comunidad Uniprovincial (1 provincia)' : `Comunidad Pluriprovincial (${c.provinces.length} provincias)`,
+          provsList: c.provinces.join(', '),
+          relief: c.relief, rivers: c.rivers, ccaaName: null
+        };
+      } else {
+        const p = PROVINCES_DATA[id];
+        const parent = CCAA_DATA[p.ccaa];
+        return {
+          id, name: p.name, capital: p.capital, flag: parent ? parent.flag : '🇪🇸',
+          zoneLabel: parent ? parent.zoneLabel : '',
+          typeText: parent?.uniprovincial ? 'Provincia única de su Comunidad' : `Provincia de ${parent?.name}`,
+          provsList: `Capital de provincia: ${p.capital}`,
+          relief: p.relief, rivers: p.rivers,
+          ccaaName: parent ? parent.name : '', ccaaCapital: parent ? parent.capital : ''
+        };
+      }
+    }
+
+    function shuffleArray(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function startNewGame(customIds = null) {
+      state.activeIds = customIds || getFilteredIdsForZone();
+      state.mistakesList = [];
+      state.completed = {};
+      state.attemptsOnCurrent = 0;
+      state.firstTryCount = 0;
+      state.score = 0;
+      state.streak = 0;
+      state.isFinished = false;
+
+      if (state.mode === 'trivial') {
+        const items = state.activeIds.map(id => ({ type: 'capital', id }));
+        const extras = state.zone === 'all'
+          ? SPECIAL_TRIVIAL_QUESTIONS.map((data, idx) => ({ type: 'special', idx, data }))
+          : [];
+        state.queue = shuffleArray([...items, ...extras]).slice(0, Math.min(18, items.length + extras.length));
+      } else {
+        state.queue = shuffleArray(state.activeIds);
+      }
+
+      document.getElementById('modal-summary').classList.add('hidden');
+      document.getElementById('modal-summary').classList.remove('flex');
+      document.getElementById('hint-line').classList.add('hidden');
+
+      renderPlayMap();
+      updatePromptBarVisibility();
+      updateTopScoreBar();
+      nextQuestion();
+    }
+
+    function updatePromptBarVisibility() {
+      document.getElementById('prompt-locate').classList.add('hidden');
+      document.getElementById('prompt-puzzle').classList.add('hidden');
+      document.getElementById('prompt-trivial').classList.add('hidden');
+
+      if (state.mode === 'locate') document.getElementById('prompt-locate').classList.remove('hidden');
+      else if (state.mode === 'puzzle') document.getElementById('prompt-puzzle').classList.remove('hidden');
+      else if (state.mode === 'trivial') document.getElementById('prompt-trivial').classList.remove('hidden');
+    }
+
+    function updateTopScoreBar() {
+      const total = state.mode === 'trivial'
+        ? (Object.keys(state.completed).length + state.queue.length)
+        : state.activeIds.length;
+      const done = Object.keys(state.completed).length;
+      document.getElementById('play-progress').textContent = `${done} / ${total}`;
+      document.getElementById('play-score').textContent = `⭐ ${state.score}`;
+    }
+
+    function nextQuestion() {
+      d3.selectAll('#play-svg .region-path').classed('hint-pulse', false).classed('trivial-highlight', false);
+      document.getElementById('hint-line').classList.add('hidden');
+
+      if (state.queue.length === 0) {
+        finishGame();
+        return;
+      }
+
+      state.attemptsOnCurrent = 0;
+
+      if (state.mode === 'locate') {
+        state.currentTarget = state.queue[0];
+        const info = getEntityInfo(state.currentTarget, state.level);
+        document.getElementById('locate-target-name').textContent = info.name;
+      } else if (state.mode === 'puzzle') {
+        state.currentTarget = state.queue[0];
+        renderPuzzleTray();
+      } else if (state.mode === 'trivial') {
+        renderTrivialQuestion(state.queue[0]);
+      }
+    }
+
+    function renderPuzzleTray() {
+      const tray = document.getElementById('puzzle-tray');
+      tray.innerHTML = '';
+      // Muestra la etiqueta activa destacada + las 3 siguientes en la bandeja horizontal
+      const visibleBatch = state.queue.slice(0, 4);
+
+      visibleBatch.forEach((id, idx) => {
+        const info = getEntityInfo(id, state.level);
+        const chip = document.createElement('div');
+        const isCurrent = idx === 0;
+        chip.className = isCurrent
+          ? 'puzzle-chip px-3.5 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs sm:text-sm shadow-sm border border-blue-400 flex items-center gap-1.5 flex-shrink-0'
+          : 'px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-semibold text-xs flex-shrink-0';
+        chip.innerHTML = isCurrent ? `<span>⠿</span><span>${info.name}</span>` : info.name;
+
+        if (isCurrent) {
+          attachChipDragEvents(chip, info.name);
+        }
+        tray.appendChild(chip);
+      });
+    }
+
+    function renderTrivialQuestion(item) {
+      const qEl = document.getElementById('trivial-question-text');
+      const grid = document.getElementById('trivial-options-grid');
+      grid.innerHTML = '';
+
+      let qText = '';
+      let correct = '';
+      let options = [];
+
+      if (item.type === 'capital') {
+        state.currentTarget = item.id;
+        const info = getEntityInfo(item.id, state.level);
+        const node = document.querySelector(`#play-svg path.region-path[data-id="${item.id}"]`);
+        if (node) d3.select(node).classed('trivial-highlight', true);
+
+        qText = `¿Cuál es la capital de ${info.name}?`;
+        correct = info.capital;
+
+        const pool = Object.keys(state.level === 'ccaa' ? CCAA_DATA : PROVINCES_DATA)
+          .filter(k => k !== item.id)
+          .map(k => (state.level === 'ccaa' ? CCAA_DATA[k].capital : PROVINCES_DATA[k].capital));
+        const distractors = shuffleArray([...new Set(pool)]).filter(c => c !== correct).slice(0, 3);
+        options = shuffleArray([correct, ...distractors]);
+      } else {
+        state.currentTarget = null;
+        qText = item.data.q;
+        correct = item.data.answer;
+        options = shuffleArray(item.data.options);
+
+        const hId = state.level === 'ccaa' ? item.data.highlightCCAA : item.data.highlightProv;
+        if (hId) {
+          const node = document.querySelector(`#play-svg path.region-path[data-id="${hId}"]`);
+          if (node) d3.select(node).classed('trivial-highlight', true);
+        }
+      }
+
+      qEl.textContent = qText;
+      options.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.className = 'py-1.5 px-2.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-blue-100 dark:bg-slate-800 dark:hover:bg-blue-900/50 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 transition truncate';
+        btn.textContent = opt;
+        btn.onclick = () => handleTrivialAnswer(opt, correct, btn);
+        grid.appendChild(btn);
+      });
+    }
+
+    function handleTrivialAnswer(selected, correct, btn) {
+      if (state.isFinished) return;
+      if (selected === correct) {
+        btn.classList.remove('bg-slate-100', 'dark:bg-slate-800');
+        btn.classList.add('bg-emerald-500', 'text-white');
+
+        const statusClass = state.attemptsOnCurrent === 0 ? 'correct-1' : 'correct-2';
+        const pts = state.attemptsOnCurrent === 0 ? 100 : 50;
+        if (state.attemptsOnCurrent === 0) { state.firstTryCount++; state.streak++; }
+        else state.streak = 0;
+
+        state.score += pts;
+        if (state.currentTarget) {
+          state.completed[state.currentTarget] = statusClass;
+          const node = document.querySelector(`#play-svg path.region-path[data-id="${state.currentTarget}"]`);
+          if (node) d3.select(node).classed('trivial-highlight', false).classed(statusClass, true);
+        } else {
+          state.completed[`spec_${state.queue.length}`] = statusClass;
+        }
+
+        state.queue.shift();
+        sfx.correct(state.streak);
+        showToast(`¡Correcto! ${correct}`, 'success');
+        updateTopScoreBar();
+        setTimeout(() => nextQuestion(), 550);
+      } else {
+        state.attemptsOnCurrent++;
+        state.streak = 0;
+        state.score = Math.max(0, state.score - 15);
+        if (state.currentTarget && !state.mistakesList.includes(state.currentTarget)) {
+          state.mistakesList.push(state.currentTarget);
+        }
+        btn.disabled = true;
+        btn.classList.add('bg-red-500', 'text-white', 'opacity-70');
+        sfx.wrong();
+        showToast('Prueba otra opción', 'error');
+        updateTopScoreBar();
+      }
+    }
+
+    function handlePlayRegionClick(clickedId, elementNode) {
+      if (state.mode === 'trivial' || state.isFinished || !state.currentTarget) return;
+      const info = getEntityInfo(clickedId, state.level);
+
+      if (state.completed[clickedId]) {
+        showToast(`Ya completaste ${info.name}`, 'info');
+        return;
+      }
+
+      if (clickedId === state.currentTarget) {
+        let statusClass = 'correct-1';
+        let pts = 100;
+        if (state.attemptsOnCurrent === 0) {
+          state.firstTryCount++;
+          state.streak++;
+          pts = 100;
+        } else if (state.attemptsOnCurrent < 3) {
+          statusClass = 'correct-2';
+          state.streak = 0;
+          pts = 50;
+        } else {
+          statusClass = 'correct-hint';
+          state.streak = 0;
+          pts = 20;
+        }
+
+        state.score += pts;
+        state.completed[clickedId] = statusClass;
+        state.queue.shift();
+
+        d3.select(elementNode)
+          .classed('hint-pulse', false)
+          .classed('wrong-flash', false)
+          .classed(statusClass, true);
+
+        sfx.correct(state.streak);
+        showToast(`¡Muy bien! ${info.name}`, 'success');
+        updateTopScoreBar();
+        nextQuestion();
+      } else {
+        state.attemptsOnCurrent++;
+        state.streak = 0;
+        state.score = Math.max(0, state.score - 15);
+        if (!state.mistakesList.includes(state.currentTarget)) {
+          state.mistakesList.push(state.currentTarget);
+        }
+
+        sfx.wrong();
+        showToast(`Has pulsado ${info.name}`, 'error');
+        updateTopScoreBar();
+
+        const sel = d3.select(elementNode);
+        sel.classed('wrong-flash', true);
+        setTimeout(() => sel.classed('wrong-flash', false), 380);
+
+        const bar = document.getElementById('play-prompt-bar');
+        bar.classList.remove('animate-shake');
+        void bar.offsetWidth;
+        bar.classList.add('animate-shake');
+
+        showProgressiveHint(state.currentTarget, state.attemptsOnCurrent);
+      }
+    }
+
+    function showProgressiveHint(targetId, attemptNum) {
+      const info = getEntityInfo(targetId, state.level);
+      const hintLine = document.getElementById('hint-line');
+      hintLine.classList.remove('hidden');
+
+      if (attemptNum === 1) {
+        hintLine.innerHTML = `💡 <strong>Pista 1:</strong> Está en la zona <em>${info.zoneLabel}</em>.`;
+      } else if (attemptNum === 2) {
+        hintLine.innerHTML = state.level === 'ccaa'
+          ? `💡 <strong>Pista 2:</strong> Su capital es <strong>${info.capital}</strong>.`
+          : `💡 <strong>Pista 2:</strong> Pertenece a <strong>${info.ccaaName}</strong> (capital: ${info.capital}).`;
+      } else {
+        hintLine.innerHTML = `💡 <strong>Pista 3:</strong> ¡Mira el mapa! Está parpadeando.`;
+        const targetNode = document.querySelector(`#play-svg path.region-path[data-id="${targetId}"]`);
+        if (targetNode) d3.select(targetNode).classed('hint-pulse', true);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 6. ARRASTRAR Y SOLTAR PARA MODO PUZZLE
+     * ============================================================================
+     */
+    let activeDragCleanup = null;
+    function attachChipDragEvents(chip, labelText) {
+      if (activeDragCleanup) activeDragCleanup();
+      const ghost = document.getElementById('drag-ghost');
+      let isDragging = false;
+
+      const onStart = (x, y) => {
+        if (state.mode !== 'puzzle' || state.isFinished) return;
+        isDragging = true;
+        sfx.init();
+        ghost.textContent = labelText;
+        ghost.style.left = x + 'px';
+        ghost.style.top = y + 'px';
+        ghost.style.display = 'block';
+        chip.classList.add('opacity-40');
+      };
+
+      const onMove = (x, y) => {
+        if (!isDragging) return;
+        ghost.style.left = x + 'px';
+        ghost.style.top = y + 'px';
+      };
+
+      const onEnd = (x, y) => {
+        if (!isDragging) return;
+        isDragging = false;
+        ghost.style.display = 'none';
+        chip.classList.remove('opacity-40');
+
+        const below = document.elementFromPoint(x, y);
+        if (below && below.classList.contains('region-path')) {
+          const tid = below.getAttribute('data-id');
+          if (tid && state.activeIds.includes(tid)) {
+            handlePlayRegionClick(tid, below);
+          }
+        }
+      };
+
+      const mDown = (e) => { e.preventDefault(); onStart(e.clientX, e.clientY); };
+      const mMove = (e) => onMove(e.clientX, e.clientY);
+      const mUp = (e) => onEnd(e.clientX, e.clientY);
+      const tStart = (e) => { if (e.touches.length) { e.preventDefault(); onStart(e.touches[0].clientX, e.touches[0].clientY); } };
+      const tMove = (e) => { if (isDragging && e.touches.length) onMove(e.touches[0].clientX, e.touches[0].clientY); };
+      const tEnd = (e) => { if (isDragging && e.changedTouches.length) onEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY); };
+
+      chip.addEventListener('mousedown', mDown);
+      window.addEventListener('mousemove', mMove);
+      window.addEventListener('mouseup', mUp);
+      chip.addEventListener('touchstart', tStart, { passive: false });
+      window.addEventListener('touchmove', tMove, { passive: true });
+      window.addEventListener('touchend', tEnd);
+
+      activeDragCleanup = () => {
+        window.removeEventListener('mousemove', mMove);
+        window.removeEventListener('mouseup', mUp);
+        window.removeEventListener('touchmove', tMove);
+        window.removeEventListener('touchend', tEnd);
+      };
+    }
+
+    /**
+     * ============================================================================
+     * 7. PESTAÑA 2: FICHA DE CIENCIAS SOCIALES
+     * ============================================================================
+     */
+    function populateStudySelect() {
+      const select = document.getElementById('study-quick-select');
+      const dataObj = state.studyLevel === 'ccaa' ? CCAA_DATA : PROVINCES_DATA;
+      const entries = Object.entries(dataObj).sort((a, b) => a[1].name.localeCompare(b[1].name, 'es'));
+
+      select.innerHTML = entries.map(([id, item]) => `<option value="${id}">${item.name}</option>`).join('');
+      state.selectedStudyId = entries[0][0];
+      select.value = state.selectedStudyId;
+    }
+
+    function updateFichaCard(id) {
+      const info = getEntityInfo(id, state.studyLevel);
+      document.getElementById('ficha-tag').textContent = state.studyLevel === 'ccaa' ? 'Comunidad / Ciudad Autónoma' : 'Provincia de España';
+      document.getElementById('ficha-name').textContent = info.name;
+      document.getElementById('ficha-flag').textContent = info.flag;
+      document.getElementById('ficha-capital').textContent = info.capital;
+
+      const parentRow = document.getElementById('ficha-parent-row');
+      if (info.ccaaName) {
+        parentRow.classList.remove('hidden');
+        document.getElementById('ficha-parent').textContent = `${info.ccaaName} (Cap: ${info.ccaaCapital})`;
+      } else {
+        parentRow.classList.add('hidden');
+      }
+
+      document.getElementById('ficha-type').textContent = info.typeText;
+      document.getElementById('ficha-provs-list').textContent = info.provsList;
+      document.getElementById('ficha-relief').textContent = info.relief;
+      document.getElementById('ficha-rivers').textContent = info.rivers;
+    }
+
+    /**
+     * ============================================================================
+     * 8. RESUMEN FINAL, CONFETI Y MEDALLAS
+     * ============================================================================
+     */
+    let toastTimer = null;
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('toast-feedback');
+      toast.textContent = msg;
+      toast.className = 'pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1 rounded-full text-xs sm:text-sm font-bold shadow-md transition-opacity duration-200 whitespace-nowrap';
+      if (type === 'success') toast.classList.add('bg-emerald-600', 'text-white');
+      else if (type === 'error') toast.classList.add('bg-red-600', 'text-white');
+      else toast.classList.add('bg-slate-800', 'text-white');
+
+      toast.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.style.opacity = '0'; }, 1400);
+    }
+
+    function finishGame() {
+      state.isFinished = true;
+      sfx.win();
+
+      const total = Object.keys(state.completed).length;
+      const grade = Math.max(1, Math.min(10, Number(((state.firstTryCount / total) * 10).toFixed(1))));
+
+      document.getElementById('sum-title').textContent = grade >= 9 ? '¡Sobresaliente! 🌟' : grade >= 5 ? '¡Prueba superada! 👏' : '¡Sigue practicando! 💪';
+      document.getElementById('sum-grade').textContent = `${grade} / 10`;
+      document.getElementById('sum-details').textContent = `${state.firstTryCount}/${total} a la primera • ⭐ ${state.score} pts`;
+
+      let unlockedNew = false;
+      if (grade === 10 && unlockMedal('perfect_10')) unlockedNew = true;
+      if (state.level === 'ccaa' && state.zone === 'all' && grade >= 8 && unlockMedal('ccaa_master')) unlockedNew = true;
+      if (state.mode === 'trivial' && grade >= 8 && unlockMedal('capitals_pro')) unlockedNew = true;
+      if (state.mode === 'puzzle' && grade >= 8 && unlockMedal('puzzle_pro')) unlockedNew = true;
+      if (state.zone !== 'all' && state.mistakesList.length === 0 && unlockMedal('zone_champion')) unlockedNew = true;
+      if (state.level === 'prov' && state.zone === 'all' && unlockMedal('prov_50')) unlockedNew = true;
+
+      const medalAlert = document.getElementById('sum-medal-alert');
+      if (unlockedNew) medalAlert.classList.remove('hidden');
+      else medalAlert.classList.add('hidden');
+
+      const retryBtn = document.getElementById('btn-retry-mistakes');
+      if (state.mistakesList.length > 0 && state.mode !== 'trivial') {
+        retryBtn.classList.remove('hidden');
+        document.getElementById('mistakes-count').textContent = state.mistakesList.length;
+      } else {
+        retryBtn.classList.add('hidden');
+      }
+
+      if (grade >= 5 && typeof confetti === 'function') {
+        confetti({ particleCount: 80, spread: 65, origin: { y: 0.6 } });
+      }
+
+      const modal = document.getElementById('modal-summary');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function getUnlockedMedals() {
+      try { return JSON.parse(localStorage.getItem('geoespana_6p_medals')) || []; }
+      catch { return []; }
+    }
+
+    function unlockMedal(id) {
+      const list = getUnlockedMedals();
+      if (!list.includes(id)) {
+        list.push(id);
+        localStorage.setItem('geoespana_6p_medals', JSON.stringify(list));
+        updateMedalsMiniCount();
+        return true;
+      }
+      return false;
+    }
+
+    function updateMedalsMiniCount() {
+      document.getElementById('medals-mini-count').textContent = `${getUnlockedMedals().length}/${MEDALS_CATALOG.length}`;
+    }
+
+    function renderMedalsList() {
+      const owned = getUnlockedMedals();
+      document.getElementById('medals-list').innerHTML = MEDALS_CATALOG.map(m => {
+        const ok = owned.includes(m.id);
+        return `
+          <div class="p-2.5 rounded-xl border ${ok ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 opacity-55'} flex items-center gap-2.5">
+            <span class="text-xl ${ok ? '' : 'grayscale'}">${m.icon}</span>
+            <div>
+              <div class="text-xs font-bold">${m.title} ${ok ? '✓' : ''}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">${m.desc}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * ============================================================================
+     * 9. NAVEGACIÓN ENTRE PESTAÑAS Y EVENTOS
+     * ============================================================================
+     */
+    function switchMainTab(tabName) {
+      state.activeTab = tabName;
+      sfx.click();
+
+      document.querySelectorAll('.main-tab-btn').forEach(btn => {
+        const isTarget = btn.getAttribute('data-tab') === tabName;
+        btn.classList.toggle('bg-white', isTarget);
+        btn.classList.toggle('dark:bg-slate-700', isTarget);
+        btn.classList.toggle('text-blue-600', isTarget);
+        btn.classList.toggle('dark:text-blue-400', isTarget);
+        btn.classList.toggle('shadow-sm', isTarget);
+        btn.classList.toggle('text-slate-600', !isTarget);
+        btn.classList.toggle('dark:text-slate-300', !isTarget);
+      });
+
+      const playView = document.getElementById('view-play');
+      const studyView = document.getElementById('view-study');
+
+      if (tabName === 'play') {
+        playView.classList.remove('hidden');
+        playView.classList.add('flex');
+        studyView.classList.add('hidden');
+        studyView.classList.remove('flex');
+      } else {
+        studyView.classList.remove('hidden');
+        studyView.classList.add('flex');
+        playView.classList.add('hidden');
+        playView.classList.remove('flex');
+      }
+    }
+
+    function initEvents() {
+      // Pestañas superiores
+      document.querySelectorAll('.main-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchMainTab(btn.getAttribute('data-tab')));
+      });
+
+      // Controles Pestaña Jugar
+      document.querySelectorAll('.play-level-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const lvl = btn.getAttribute('data-level');
+          if (lvl === state.level) return;
+          state.level = lvl;
+          sfx.click();
+          document.querySelectorAll('.play-level-btn').forEach(b => {
+            b.classList.remove('bg-white', 'dark:bg-slate-700', 'text-slate-900', 'dark:text-white', 'shadow-sm');
+            b.classList.add('text-slate-600', 'dark:text-slate-300');
+          });
+          btn.classList.add('bg-white', 'dark:bg-slate-700', 'text-slate-900', 'dark:text-white', 'shadow-sm');
+          startNewGame();
+        });
+      });
+
+      document.querySelectorAll('.play-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const m = btn.getAttribute('data-mode');
+          if (m === state.mode) return;
+          state.mode = m;
+          sfx.click();
+          document.querySelectorAll('.play-mode-btn').forEach(b => {
+            b.classList.remove('bg-blue-600', 'text-white', 'shadow-sm');
+            b.classList.add('text-slate-600', 'dark:text-slate-300');
+          });
+          btn.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+          startNewGame();
+        });
+      });
+
+      document.getElementById('play-zone-select').addEventListener('change', (e) => {
+        state.zone = e.target.value;
+        sfx.click();
+        startNewGame();
+      });
+
+      document.getElementById('btn-play-restart').addEventListener('click', () => { sfx.click(); startNewGame(); });
+
+      const triggerManualHint = () => {
+        if (!state.currentTarget) return;
+        state.score = Math.max(0, state.score - 25);
+        updateTopScoreBar();
+        showProgressiveHint(state.currentTarget, 3);
+      };
+      document.getElementById('btn-hint').addEventListener('click', triggerManualHint);
+      document.getElementById('btn-hint-puzzle').addEventListener('click', triggerManualHint);
+
+      // Controles Pestaña Estudio (Ficha Ciencias Sociales)
+      document.querySelectorAll('.study-level-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const lvl = btn.getAttribute('data-study-level');
+          if (lvl === state.studyLevel) return;
+          state.studyLevel = lvl;
+          sfx.click();
+          document.querySelectorAll('.study-level-btn').forEach(b => {
+            b.classList.remove('bg-white', 'dark:bg-slate-700', 'text-slate-900', 'dark:text-white', 'shadow-sm');
+            b.classList.add('text-slate-600', 'dark:text-slate-300');
+          });
+          btn.classList.add('bg-white', 'dark:bg-slate-700', 'text-slate-900', 'dark:text-white', 'shadow-sm');
+          populateStudySelect();
+          renderStudyMap();
+          updateFichaCard(state.selectedStudyId);
+        });
+      });
+
+      document.getElementById('study-quick-select').addEventListener('change', (e) => {
+        state.selectedStudyId = e.target.value;
+        sfx.click();
+        renderStudyMap();
+        updateFichaCard(state.selectedStudyId);
+      });
+
+      document.getElementById('btn-go-play-from-study').addEventListener('click', () => {
+        switchMainTab('play');
+      });
+
+      // Sonido y Tema
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        sfx.enabled = !sfx.enabled;
+        document.getElementById('icon-sound').textContent = sfx.enabled ? '🔊' : '🔇';
+        if (sfx.enabled) sfx.click();
+      });
+
+      const htmlEl = document.documentElement;
+      if (localStorage.getItem('geoespana_theme') === 'dark') {
+        htmlEl.classList.add('dark');
+        document.getElementById('icon-theme').textContent = '☀️';
+      }
+      document.getElementById('btn-theme').addEventListener('click', () => {
+        htmlEl.classList.toggle('dark');
+        const isDark = htmlEl.classList.contains('dark');
+        document.getElementById('icon-theme').textContent = isDark ? '☀️' : '🌙';
+        localStorage.setItem('geoespana_theme', isDark ? 'dark' : 'light');
+      });
+
+      // Modales Resumen y Medallas
+      document.getElementById('btn-retry-mistakes').addEventListener('click', () => startNewGame([...state.mistakesList]));
+      document.getElementById('btn-play-again').addEventListener('click', () => startNewGame());
+      document.getElementById('btn-open-medals').addEventListener('click', () => {
+        renderMedalsList();
+        const m = document.getElementById('modal-medals');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      });
+      document.getElementById('btn-close-medals').addEventListener('click', () => {
+        const m = document.getElementById('modal-medals');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initEvents();
+      loadSpainMap();
+    });
+  </script>
+</body>
+</html>
