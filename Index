@@ -1,1 +1,416 @@
+```html
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GeoEspaña 6º Primaria - Atlas y Juego de Comunidades y Provincias</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- D3.js & TopoJSON para cartografía real de España -->
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <!-- Canvas Confetti para celebraciones -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <!-- Fuente Inter & Fredoka para títulos amigables -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Fredoka', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Estilos del Mapa SVG */
+    #spain-map-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    svg#spain-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+
+    svg#spain-svg:active {
+      cursor: grabbing;
+    }
+
+    .region-path {
+      fill: #cbd5e1;
+      stroke: #ffffff;
+      stroke-width: 0.95px;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      transition: fill 0.2s ease, stroke 0.2s ease, opacity 0.25s ease;
+      cursor: pointer;
+    }
+
+    .dark .region-path {
+      fill: #334155;
+      stroke: #0f172a;
+    }
+
+    .region-path.dimmed-zone {
+      fill: #e2e8f0 !important;
+      opacity: 0.42;
+      pointer-events: none;
+    }
+
+    .dark .region-path.dimmed-zone {
+      fill: #1e293b !important;
+      opacity: 0.35;
+    }
+
+    .region-path:hover:not(.dimmed-zone) {
+      fill: #7dd3fc;
+    }
+
+    .dark .region-path:hover:not(.dimmed-zone) {
+      fill: #0284c7;
+    }
+
+    /* Estados de juego */
+    .region-path.correct-1 {
+      fill: #10b981 !important; /* Verde: a la primera */
+    }
+
+    .region-path.correct-2 {
+      fill: #f59e0b !important; /* Ámbar: con pista o 1-2 fallos */
+    }
+
+    .region-path.correct-hint {
+      fill: #8b5cf6 !important; /* Violeta: resuelto con ayuda */
+    }
+
+    .region-path.selected-study {
+      fill: #2563eb !important;
+      stroke: #fde047 !important;
+      stroke-width: 1.8px !important;
+    }
+
+    .region-path.trivial-highlight {
+      fill: #f97316 !important;
+      stroke: #fde047 !important;
+      stroke-width: 2px !important;
+      animation: pulseTrivial 1.4s infinite ease-in-out;
+    }
+
+    @keyframes pulseTrivial {
+      0%, 100% { fill: #f97316; }
+      50% { fill: #fb923c; }
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+
+    .animate-shake {
+      animation: shake 0.38s cubic-bezier(.36,.07,.19,.97) both;
+    }
+
+    @keyframes pulseHint {
+      0%, 100% { fill: #ef4444; filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.85)); }
+      50% { fill: #fde047; filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95)); }
+    }
+
+    .region-path.hint-pulse {
+      animation: pulseHint 1s infinite ease-in-out !important;
+    }
+
+    .region-path.wrong-flash {
+      fill: #ef4444 !important;
+    }
+
+    /* Recuadro de Canarias */
+    .canary-box {
+      fill: rgba(56, 189, 248, 0.08);
+      stroke: #64748b;
+      stroke-width: 1.1px;
+      stroke-dasharray: 4 3;
+      rx: 10;
+    }
+
+    .dark .canary-box {
+      fill: rgba(30, 41, 59, 0.45);
+      stroke: #475569;
+    }
+
+    /* Ficha arrastrable (Puzzle) */
+    #drag-chip {
+      touch-action: none;
+      cursor: grab;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    #drag-chip:active {
+      cursor: grabbing;
+      transform: scale(1.06);
+    }
+
+    #drag-ghost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+      display: none;
+    }
+  </style>
+</head>
+<body class="bg-sky-50/70 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Barra superior / Header -->
+  <header class="bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+      <!-- Logo y Título Escolar -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-red-500 via-amber-400 to-red-600 p-0.5 shadow-sm flex-shrink-0">
+          <div class="w-full h-full bg-white dark:bg-slate-900 rounded-[14px] flex items-center justify-center font-display font-bold text-base text-red-600 dark:text-amber-400">
+            6º
+          </div>
+        </div>
+        <div>
+          <h1 class="font-display font-bold text-base sm:text-xl tracking-tight leading-none flex items-center gap-2 text-slate-800 dark:text-white">
+            GeoEspaña
+            <span class="text-[10px] sm:text-xs font-sans font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300">
+              6º Primaria
+            </span>
+          </h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Ciencias Sociales • Comunidades, Provincias y Capitales</p>
+        </div>
+      </div>
+
+      <!-- Controles rápidos: Medallas, Sonido, Tema -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button id="btn-medals" title="Ver mis medallas y récords" class="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/60 flex items-center gap-1.5 transition shadow-sm">
+          <span>🏅</span>
+          <span>Medallas</span>
+          <span id="medals-count-badge" class="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px]">0/6</span>
+        </button>
+
+        <button id="btn-sound" title="Silenciar / Activar sonido en clase" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" aria-label="Sonido">
+          <span id="icon-sound">🔊</span>
+        </button>
+
+        <button id="btn-theme" title="Cambiar modo día/noche" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" aria-label="Tema">
+          <span id="icon-theme">🌙</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenedor Principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-4 flex flex-col gap-3">
+
+    <!-- Panel de Configuración del Reto Escolar -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 flex flex-col gap-3">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <!-- Selector Nivel: Comunidades vs Provincias -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">1. Territorio:</span>
+          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+            <button data-level="ccaa" class="level-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">
+              Comunidades (17 + 2)
+            </button>
+            <button data-level="prov" class="level-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 dark:text-slate-300 hover:text-slate-900">
+              Provincias (50 + 2)
+            </button>
+          </div>
+        </div>
+
+        <!-- Selector Submodo -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">2. Actividad:</span>
+          <div class="inline-flex flex-wrap rounded-xl bg-slate-100 dark:bg-slate-800 p-1 gap-1">
+            <button data-mode="locate" class="mode-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-blue-600 text-white shadow-sm flex items-center gap-1">
+              <span>🎯</span> Encuentra
+            </button>
+            <button data-mode="drag" class="mode-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 dark:text-slate-300 hover:text-slate-900 flex items-center gap-1">
+              <span>🧩</span> Puzzle
+            </button>
+            <button data-mode="trivial" class="mode-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 dark:text-slate-300 hover:text-slate-900 flex items-center gap-1">
+              <span>🎓</span> Trivial 6º
+            </button>
+            <button data-mode="study" class="mode-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 dark:text-slate-300 hover:text-slate-900 flex items-center gap-1">
+              <span>📖</span> Atlas Escolar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra de Bloques de Repaso (Zonas de España / Especiales) -->
+      <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400 mr-1">3. Bloque de repaso:</span>
+          <button data-zone="all" class="zone-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-600 text-white shadow-sm transition">
+            🌍 Todas
+          </button>
+          <button data-zone="norte" class="zone-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition">
+            ⛰️ Norte
+          </button>
+          <button data-zone="centro" class="zone-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition">
+            🏰 Centro / Meseta
+          </button>
+          <button data-zone="este" class="zone-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition">
+            🌊 Este / Levante
+          </button>
+          <button data-zone="sur" class="zone-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition">
+            ☀️ Sur y Ceuta/Melilla
+          </button>
+          <button data-zone="islas" class="zone-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition">
+            🏝️ Archipiélagos
+          </button>
+          <button data-zone="uniprov" class="zone-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition">
+            ⭐ Uniprovinciales
+          </button>
+        </div>
+
+        <button id="btn-restart" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 transition flex items-center justify-center gap-1.5 shadow-sm self-end sm:self-auto">
+          <span>🔄</span> Reiniciar
+        </button>
+      </div>
+    </section>
+
+    <!-- HUD de Juego / Pregunta Activa -->
+    <section id="game-hud" class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row items-center justify-between gap-3">
+      <!-- Contenedor de pregunta / objetivo -->
+      <div class="flex-1 w-full">
+        <div class="flex items-center justify-between sm:justify-start gap-2">
+          <p id="prompt-label" class="text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+            ¿Dónde está en el mapa...?
+          </p>
+          <span id="attempts-badge" class="hidden text-xs font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300">
+            Intentos: 0/3
+          </span>
+        </div>
+
+        <!-- Modo Encuentra: Nombre grande -->
+        <div id="locate-target-box" class="mt-1">
+          <h2 id="target-name" class="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+            Cargando mapa...
+          </h2>
+        </div>
+
+        <!-- Modo Puzzle: Ficha arrastrable -->
+        <div id="drag-target-box" class="hidden mt-1.5 flex flex-wrap items-center gap-3">
+          <div id="drag-chip" class="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-base sm:text-lg shadow-md border-2 border-white/50 flex items-center gap-2 select-none">
+            <span class="text-sm opacity-80">⠿</span>
+            <span id="drag-chip-text">Madrid</span>
+          </div>
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Arrastra la ficha azul hasta su lugar en el mapa
+          </span>
+        </div>
+
+        <!-- Modo Trivial 6º Primaria: Pregunta + 4 opciones -->
+        <div id="trivial-target-box" class="hidden mt-1.5 space-y-2.5">
+          <h2 id="trivial-question" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
+            ¿Cuál es la capital de Extremadura?
+          </h2>
+          <div id="trivial-options" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <!-- Botones generados por JS -->
+          </div>
+        </div>
+
+        <!-- Caja de Pista Progresiva (se muestra tras fallar) -->
+        <div id="progressive-hint-box" class="hidden mt-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
+          <span class="text-base leading-none">🧭</span>
+          <div id="progressive-hint-text" class="font-medium">Pista geográfica</div>
+        </div>
+      </div>
+
+      <!-- Marcadores Escolares -->
+      <div id="stats-bar" class="w-full lg:w-auto grid grid-cols-4 gap-2 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800 flex-shrink-0">
+        <div class="bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 rounded-xl text-center">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Progreso</div>
+          <div id="stat-progress" class="text-sm sm:text-base font-extrabold text-slate-800 dark:text-slate-100">0/19</div>
+        </div>
+        <div class="bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 rounded-xl text-center">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Puntos</div>
+          <div id="stat-score" class="text-sm sm:text-base font-extrabold text-emerald-600 dark:text-emerald-400">0</div>
+        </div>
+        <div class="bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 rounded-xl text-center">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Racha</div>
+          <div id="stat-streak" class="text-sm sm:text-base font-extrabold text-amber-500">0 🔥</div>
+        </div>
+        <div class="bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 rounded-xl text-center">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Tiempo</div>
+          <div id="stat-timer" class="text-sm sm:text-base font-extrabold font-mono text-slate-800 dark:text-slate-100">00:00</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Área Principal: Mapa SVG + Atlas Didáctico Lateral -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[430px] sm:min-h-[520px]">
+
+      <!-- Contenedor del Mapa SVG -->
+      <div class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 relative flex flex-col overflow-hidden min-h-[390px] sm:min-h-[500px]">
+
+        <!-- Banner flotante de feedback rápido -->
+        <div id="toast-feedback" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold shadow-lg opacity-0 transition-opacity duration-200 whitespace-nowrap">
+          ¡Muy bien!
+        </div>
+
+        <!-- Tooltip flotante -->
+        <div id="map-tooltip" class="pointer-events-none fixed z-30 hidden bg-slate-900/95 text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow-xl border border-slate-700">
+        </div>
+
+        <!-- Lienzo del Mapa -->
+        <div id="spain-map-container" class="flex-1 bg-sky-100/50 dark:bg-slate-950/70">
+          <div id="map-loader" class="absolute inset-0 flex flex-col items-center justify-center bg-white/85 dark:bg-slate-900/85 z-10">
+            <div class="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-3"></div>
+            <p class="text-sm font-bold text-slate-600 dark:text-slate-300">Cargando mapa oficial de España...</p>
+          </div>
+          <svg id="spain-svg" viewBox="0 0 960 660" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+
+        <!-- Controles inferiores del mapa -->
+        <div class="px-3 py-2 bg-white/95 dark:bg-slate-900/95 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-400 font-medium">
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span> A la 1ª</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-amber-500 inline-block"></span> Con pista</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-violet-500 inline-block"></span> Ayuda</span>
+          </div>
+
+          <div class="flex items-center gap-1">
+            <button id="zoom-in" title="Acercar" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center">+</button>
+            <button id="zoom-out" title="Alejar" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center">−</button>
+            <button id="zoom-reset" title="Centrar mapa" class="px-2.5 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold text-slate-700 dark:text-slate-200">Centrar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel Lateral: Atlas Escolar de 6º de Primaria -->
+      <aside class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between gap-4">
+   
