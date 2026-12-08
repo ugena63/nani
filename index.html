@@ -140,8 +140,8 @@
     }
 
     @keyframes pulseHint {
-      0%, 100% { fill: #ef4444; filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.85)); }
-      50% { fill: #fde047; filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95)); }
+      0%, 100% { fill: #f97316; filter: drop-shadow(0 0 7px rgba(249, 115, 22, 0.9)); }
+      50% { fill: #fde047; filter: drop-shadow(0 0 13px rgba(250, 204, 21, 0.95)); }
     }
 
     .region-path.hint-pulse {
@@ -150,6 +150,94 @@
 
     .region-path.wrong-flash {
       fill: #ef4444 !important;
+    }
+
+    /* Marcadores circulares grandes y visibles para Ceuta y Melilla */
+    .city-marker {
+      fill: #cbd5e1;
+      stroke: #475569;
+      stroke-width: 1.8px;
+      cursor: pointer;
+      transition: fill 0.2s ease, stroke 0.2s ease, opacity 0.25s ease;
+    }
+
+    .dark .city-marker {
+      fill: #334155;
+      stroke: #94a3b8;
+    }
+
+    .city-marker.dimmed-zone {
+      fill: #e2e8f0 !important;
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    .dark .city-marker.dimmed-zone {
+      fill: #1e293b !important;
+      opacity: 0.3;
+    }
+
+    .city-marker:hover:not(.dimmed-zone) {
+      fill: #7dd3fc;
+      stroke: #0284c7;
+    }
+
+    .dark .city-marker:hover:not(.dimmed-zone) {
+      fill: #0284c7;
+      stroke: #7dd3fc;
+    }
+
+    .city-marker.correct-1 {
+      fill: #10b981 !important;
+      stroke: #ffffff !important;
+    }
+
+    .city-marker.correct-2 {
+      fill: #f59e0b !important;
+      stroke: #ffffff !important;
+    }
+
+    .city-marker.correct-hint {
+      fill: #8b5cf6 !important;
+      stroke: #ffffff !important;
+    }
+
+    .city-marker.selected-study {
+      fill: #2563eb !important;
+      stroke: #fde047 !important;
+      stroke-width: 2.5px !important;
+    }
+
+    .city-marker.trivial-highlight {
+      fill: #f97316 !important;
+      stroke: #fde047 !important;
+      stroke-width: 2.5px !important;
+      animation: pulseTrivial 1.4s infinite ease-in-out;
+    }
+
+    .city-marker.hint-pulse {
+      animation: pulseHint 1s infinite ease-in-out !important;
+    }
+
+    .city-marker.wrong-flash {
+      fill: #ef4444 !important;
+    }
+
+    .city-label {
+      font-size: 11px;
+      font-weight: 800;
+      fill: #334155;
+      pointer-events: none;
+      text-anchor: middle;
+      transition: opacity 0.25s ease;
+    }
+
+    .dark .city-label {
+      fill: #e2e8f0;
+    }
+
+    .city-label.dimmed-zone {
+      opacity: 0.35;
     }
 
     /* Recuadro de Canarias */
@@ -198,7 +286,7 @@
           6º
         </div>
         <span class="font-display font-bold text-base sm:text-lg tracking-tight text-slate-800 dark:text-white">
-          Geografía 6º
+          Geografía 6º para Enani
         </span>
       </div>
 
@@ -264,11 +352,11 @@
         <select id="play-zone-select" aria-label="Seleccionar zona" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 focus:outline-none cursor-pointer">
           <option value="all">Zona: Todas</option>
           <option value="norte">Zona: Norte</option>
-          <option value="centro">Zona: Centro</option>
-          <option value="este">Zona: Este</option>
+          <option value="centro">Zona: Centro / Meseta</option>
+          <option value="este">Zona: Este / Levante</option>
           <option value="sur">Zona: Sur y Ceuta/Melilla</option>
           <option value="islas">Zona: Archipiélagos</option>
-          <option value="uniprov">Zona: Uniprovinciales</option>
+          <option id="opt-uniprov" value="uniprov">Zona: Uniprovinciales</option>
         </select>
       </div>
 
@@ -714,7 +802,9 @@
       { q: "¿Cuántas provincias tiene Castilla y León?", options: ["9 provincias", "8 provincias", "5 provincias", "7 provincias"], answer: "9 provincias", highlightCCAA: "07" },
       { q: "¿Cuál de estas Comunidades es UNIPROVINCIAL?", options: ["La Rioja", "Aragón", "Extremadura", "País Vasco"], answer: "La Rioja", highlightCCAA: "17" },
       { q: "¿Cuál es el pico más alto de España (3.715 m)?", options: ["El Teide (Canarias)", "Mulhacén (Andalucía)", "Aneto (Aragón)", "Almanzor (Ávila)"], answer: "El Teide (Canarias)", highlightCCAA: "05" },
-      { q: "¿Cuál es la provincia más grande de España?", options: ["Badajoz", "Cáceres", "Ciudad Real", "Zaragoza"], answer: "Badajoz", highlightProv: "06" }
+      { q: "¿Cuál es la provincia más grande de España?", options: ["Badajoz", "Cáceres", "Ciudad Real", "Zaragoza"], answer: "Badajoz", highlightProv: "06" },
+      { q: "¿Dónde desemboca el río Ebro?", options: ["Mar Mediterráneo", "Océano Atlántico", "Mar Cantábrico", "Estrecho de Gibraltar"], answer: "Mar Mediterráneo", highlightCCAA: "09" },
+      { q: "¿En qué cordillera está el pico Mulhacén (3.479 m)?", options: ["Sistemas Béticos", "Pirineos", "Cordillera Cantábrica", "Sistema Central"], answer: "Sistemas Béticos", highlightCCAA: "01" }
     ];
 
     const MEDALS_CATALOG = [
@@ -819,6 +909,7 @@
       const loader = document.getElementById('map-loader');
       try {
         const urls = [
+          'https://cdn.jsdelivr.net/npm/es-atlas@0.5.0/es/provinces.json',
           'https://cdn.jsdelivr.net/npm/es-atlas@0.3.0/es/provinces.json',
           'https://unpkg.com/es-atlas@0.3.0/es/provinces.json'
         ];
@@ -829,9 +920,9 @@
             if (res.ok) { topoData = await res.json(); break; }
           } catch (err) {}
         }
-        if (!topoData) throw new Error('Error de red');
+        if (!topoData) throw new Error('Error de red al descargar cartografía');
 
-        const provObjectKey = Object.keys(topoData.objects)[0];
+        const provObjectKey = topoData.objects.provinces ? 'provinces' : Object.keys(topoData.objects)[0];
         const rawProvinces = topojson.feature(topoData, topoData.objects[provObjectKey]).features;
 
         state.provFeatures = rawProvinces.map(f => {
@@ -841,7 +932,7 @@
 
         const geometriesByCCAA = {};
         topoData.objects[provObjectKey].geometries.forEach(geom => {
-          const pid = String(geom.id || geom.properties?.id || '').padStart(2, '0');
+          const pid = String(geom.id || geom.properties?.id || geom.properties?.cod_prov || '').padStart(2, '0');
           const ccaaId = PROV_TO_CCAA[pid];
           if (ccaaId) {
             if (!geometriesByCCAA[ccaaId]) geometriesByCCAA[ccaaId] = [];
@@ -871,25 +962,41 @@
     }
 
     function getGeoPathGenerator(levelMode) {
+      // Proyección centrada ligeramente hacia arriba (295) para dejar margen cómodo abajo a Ceuta y Melilla
       const mainlandProj = d3.geoConicConformal()
-        .center([-3.2, 40.1])
+        .center([-3.2, 39.7])
         .parallels([37, 43])
-        .scale(2950)
-        .translate([515, 315]);
+        .scale(2820)
+        .translate([525, 295]);
 
       const canaryProj = d3.geoMercator()
         .center([-15.8, 28.3])
-        .scale(2950)
+        .scale(2850)
         .translate([165, 565]);
 
       const mainPath = d3.geoPath().projection(mainlandProj);
       const canaryPath = d3.geoPath().projection(canaryProj);
 
-      return function(feature) {
+      const gen = function(feature) {
         const isCanary = (levelMode === 'ccaa' && feature.id === '05') ||
                          (levelMode === 'prov' && (feature.id === '35' || feature.id === '38'));
         return isCanary ? canaryPath(feature) : mainPath(feature);
       };
+      gen.mainlandProj = mainlandProj;
+      return gen;
+    }
+
+    function getAutonomousCitiesMarkers(levelMode, mainlandProj) {
+      const ceutaId = levelMode === 'ccaa' ? '18' : '51';
+      const melillaId = levelMode === 'ccaa' ? '19' : '52';
+      // Coordenadas geográficas reales con desplazamiento inferior (+12px) para que el círculo no pise Andalucía
+      const ceutaPos = mainlandProj([-5.316, 35.889]);
+      const melillaPos = mainlandProj([-2.938, 35.292]);
+
+      return [
+        { id: ceutaId, label: 'Ceuta', x: ceutaPos[0], y: ceutaPos[1] + 12 },
+        { id: melillaId, label: 'Melilla', x: melillaPos[0], y: melillaPos[1] + 12 }
+      ];
     }
 
     function initSvgCanvas(svgId, isPlayMap) {
@@ -911,6 +1018,7 @@
         .text('Islas Canarias');
 
       g.append('g').attr('class', 'regions-layer');
+      g.append('g').attr('class', 'cities-layer');
 
       const zoom = d3.zoom()
         .scaleExtent([0.85, 6])
@@ -936,9 +1044,12 @@
       const features = state.level === 'ccaa' ? state.ccaaFeatures : state.provFeatures;
       const pathGen = getGeoPathGenerator(state.level);
       const layer = state.playMapGroup.select('.regions-layer');
+      const citiesLayer = state.playMapGroup.select('.cities-layer');
       const tooltip = document.getElementById('map-tooltip');
 
       layer.selectAll('path.region-path').remove();
+      citiesLayer.selectAll('*').remove();
+
       layer.selectAll('path.region-path')
         .data(features, d => d.id)
         .enter()
@@ -968,6 +1079,49 @@
           if (!state.activeIds.includes(d.id)) return;
           handlePlayRegionClick(d.id, this);
         });
+
+      // Marcadores circulares grandes (radio 14px) para Ceuta y Melilla
+      const cityMarkers = getAutonomousCitiesMarkers(state.level, pathGen.mainlandProj);
+      const cityGroups = citiesLayer.selectAll('g.city-group')
+        .data(cityMarkers, d => d.id)
+        .enter()
+        .append('g')
+        .attr('class', 'city-group');
+
+      cityGroups.append('circle')
+        .attr('class', d => {
+          const included = state.activeIds.includes(d.id);
+          const status = state.completed[d.id] || '';
+          return `city-marker ${!included ? 'dimmed-zone' : ''} ${status}`;
+        })
+        .attr('data-id', d => d.id)
+        .attr('cx', d => d.x)
+        .attr('cy', d => d.y)
+        .attr('r', 14)
+        .on('mouseenter', function(event, d) {
+          if (!state.activeIds.includes(d.id) || !state.completed[d.id]) return;
+          const info = getEntityInfo(d.id, state.level);
+          tooltip.textContent = `${info.name} (${info.capital})`;
+          tooltip.classList.remove('hidden');
+        })
+        .on('mousemove', (event) => {
+          if (!tooltip.classList.contains('hidden')) {
+            tooltip.style.left = (event.clientX + 12) + 'px';
+            tooltip.style.top = (event.clientY - 26) + 'px';
+          }
+        })
+        .on('mouseleave', () => tooltip.classList.add('hidden'))
+        .on('click', function(event, d) {
+          event.stopPropagation();
+          if (!state.activeIds.includes(d.id)) return;
+          handlePlayRegionClick(d.id, this);
+        });
+
+      cityGroups.append('text')
+        .attr('class', d => `city-label ${!state.activeIds.includes(d.id) ? 'dimmed-zone' : ''}`)
+        .attr('x', d => d.x)
+        .attr('y', d => d.y + 27)
+        .text(d => d.label);
     }
 
     function renderStudyMap() {
@@ -975,9 +1129,12 @@
       const features = state.studyLevel === 'ccaa' ? state.ccaaFeatures : state.provFeatures;
       const pathGen = getGeoPathGenerator(state.studyLevel);
       const layer = state.studyMapGroup.select('.regions-layer');
+      const citiesLayer = state.studyMapGroup.select('.cities-layer');
       const tooltip = document.getElementById('map-tooltip');
 
       layer.selectAll('path.region-path').remove();
+      citiesLayer.selectAll('*').remove();
+
       layer.selectAll('path.region-path')
         .data(features, d => d.id)
         .enter()
@@ -1002,10 +1159,54 @@
           sfx.click();
           state.selectedStudyId = d.id;
           layer.selectAll('path.region-path').classed('selected-study', false);
+          citiesLayer.selectAll('circle.city-marker').classed('selected-study', false);
           d3.select(this).classed('selected-study', true);
           document.getElementById('study-quick-select').value = d.id;
           updateFichaCard(d.id);
         });
+
+      // Marcadores circulares grandes para Ceuta y Melilla en el mapa de estudio
+      const cityMarkers = getAutonomousCitiesMarkers(state.studyLevel, pathGen.mainlandProj);
+      const cityGroups = citiesLayer.selectAll('g.city-group')
+        .data(cityMarkers, d => d.id)
+        .enter()
+        .append('g')
+        .attr('class', 'city-group');
+
+      cityGroups.append('circle')
+        .attr('class', d => `city-marker ${d.id === state.selectedStudyId ? 'selected-study' : ''}`)
+        .attr('data-study-id', d => d.id)
+        .attr('cx', d => d.x)
+        .attr('cy', d => d.y)
+        .attr('r', 14)
+        .on('mouseenter', function(event, d) {
+          const info = getEntityInfo(d.id, state.studyLevel);
+          tooltip.textContent = info.name;
+          tooltip.classList.remove('hidden');
+        })
+        .on('mousemove', (event) => {
+          if (!tooltip.classList.contains('hidden')) {
+            tooltip.style.left = (event.clientX + 12) + 'px';
+            tooltip.style.top = (event.clientY - 26) + 'px';
+          }
+        })
+        .on('mouseleave', () => tooltip.classList.add('hidden'))
+        .on('click', function(event, d) {
+          event.stopPropagation();
+          sfx.click();
+          state.selectedStudyId = d.id;
+          layer.selectAll('path.region-path').classed('selected-study', false);
+          citiesLayer.selectAll('circle.city-marker').classed('selected-study', false);
+          d3.select(this).classed('selected-study', true);
+          document.getElementById('study-quick-select').value = d.id;
+          updateFichaCard(d.id);
+        });
+
+      cityGroups.append('text')
+        .attr('class', 'city-label')
+        .attr('x', d => d.x)
+        .attr('y', d => d.y + 27)
+        .text(d => d.label);
     }
 
     /**
@@ -1108,7 +1309,7 @@
     }
 
     function nextQuestion() {
-      d3.selectAll('#play-svg .region-path').classed('hint-pulse', false).classed('trivial-highlight', false);
+      d3.selectAll('#play-svg .region-path, #play-svg .city-marker').classed('hint-pulse', false).classed('trivial-highlight', false);
       document.getElementById('hint-line').classList.add('hidden');
 
       if (state.queue.length === 0) {
@@ -1164,8 +1365,7 @@
       if (item.type === 'capital') {
         state.currentTarget = item.id;
         const info = getEntityInfo(item.id, state.level);
-        const node = document.querySelector(`#play-svg path.region-path[data-id="${item.id}"]`);
-        if (node) d3.select(node).classed('trivial-highlight', true);
+        d3.selectAll(`#play-svg [data-id="${item.id}"]`).classed('trivial-highlight', true);
 
         qText = `¿Cuál es la capital de ${info.name}?`;
         correct = info.capital;
@@ -1183,8 +1383,7 @@
 
         const hId = state.level === 'ccaa' ? item.data.highlightCCAA : item.data.highlightProv;
         if (hId) {
-          const node = document.querySelector(`#play-svg path.region-path[data-id="${hId}"]`);
-          if (node) d3.select(node).classed('trivial-highlight', true);
+          d3.selectAll(`#play-svg [data-id="${hId}"]`).classed('trivial-highlight', true);
         }
       }
 
@@ -1212,8 +1411,7 @@
         state.score += pts;
         if (state.currentTarget) {
           state.completed[state.currentTarget] = statusClass;
-          const node = document.querySelector(`#play-svg path.region-path[data-id="${state.currentTarget}"]`);
-          if (node) d3.select(node).classed('trivial-highlight', false).classed(statusClass, true);
+          d3.selectAll(`#play-svg [data-id="${state.currentTarget}"]`).classed('trivial-highlight', false).classed(statusClass, true);
         } else {
           state.completed[`spec_${state.queue.length}`] = statusClass;
         }
@@ -1268,7 +1466,7 @@
         state.completed[clickedId] = statusClass;
         state.queue.shift();
 
-        d3.select(elementNode)
+        d3.selectAll(`#play-svg [data-id="${clickedId}"]`)
           .classed('hint-pulse', false)
           .classed('wrong-flash', false)
           .classed(statusClass, true);
@@ -1289,7 +1487,7 @@
         showToast(`Has pulsado ${info.name}`, 'error');
         updateTopScoreBar();
 
-        const sel = d3.select(elementNode);
+        const sel = d3.selectAll(`#play-svg [data-id="${clickedId}"]`);
         sel.classed('wrong-flash', true);
         setTimeout(() => sel.classed('wrong-flash', false), 380);
 
@@ -1314,9 +1512,8 @@
           ? `💡 <strong>Pista 2:</strong> Su capital es <strong>${info.capital}</strong>.`
           : `💡 <strong>Pista 2:</strong> Pertenece a <strong>${info.ccaaName}</strong> (capital: ${info.capital}).`;
       } else {
-        hintLine.innerHTML = `💡 <strong>Pista 3:</strong> ¡Mira el mapa! Está parpadeando.`;
-        const targetNode = document.querySelector(`#play-svg path.region-path[data-id="${targetId}"]`);
-        if (targetNode) d3.select(targetNode).classed('hint-pulse', true);
+        hintLine.innerHTML = `💡 <strong>Pista 3:</strong> ¡Mira el mapa! Está parpadeando en naranja.`;
+        d3.selectAll(`#play-svg [data-id="${targetId}"]`).classed('hint-pulse', true);
       }
     }
 
@@ -1355,7 +1552,7 @@
         chip.classList.remove('opacity-40');
 
         const below = document.elementFromPoint(x, y);
-        if (below && below.classList.contains('region-path')) {
+        if (below && (below.classList.contains('region-path') || below.classList.contains('city-marker'))) {
           const tid = below.getAttribute('data-id');
           if (tid && state.activeIds.includes(tid)) {
             handlePlayRegionClick(tid, below);
@@ -1570,6 +1767,19 @@
             b.classList.add('text-slate-600', 'dark:text-slate-300');
           });
           btn.classList.add('bg-white', 'dark:bg-slate-700', 'text-slate-900', 'dark:text-white', 'shadow-sm');
+
+          // Mostrar u ocultar opción Uniprovinciales según nivel
+          const optUniprov = document.getElementById('opt-uniprov');
+          if (lvl === 'prov') {
+            optUniprov.classList.add('hidden');
+            if (state.zone === 'uniprov') {
+              state.zone = 'all';
+              document.getElementById('play-zone-select').value = 'all';
+            }
+          } else {
+            optUniprov.classList.remove('hidden');
+          }
+
           startNewGame();
         });
       });
